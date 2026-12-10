@@ -14,7 +14,15 @@ app.get("/api/health", (req, res) => {
         message: "GeoAssist API is running"
     });
 });
+app.use("/api/auth", require("./routes/authRoutes"));
 
+app.use((err, req, res, next) => {
+    console.error(err);
+
+    res.status(500).json({
+        message: "Internal server error"
+    });
+});
 const startServer = async () => {
     try {
         await connectDB();

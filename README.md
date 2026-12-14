@@ -3,13 +3,13 @@
 GeoAssist is a work-in-progress geolocated intervention management application.
 
 - `backend/`: Express and MongoDB service with user, sector, site, and intervention models.
-- `frontend/`: React application scaffold built with Vite.
+- `frontend/`: React application built with Vite: login, client sites/reports, Nador maps and a basic technician dashboard.
 
 ## Nador geographical reference
 
 GeoAssist operates in Nador only. `data/nador-sectors.geojson` is an unchanged copy of the supplied `Nador_GeoAssist_enriched (1).geojson`, shared by the seed and Leaflet preview. Use all 13 existing sector codes and exact French names; Arabic names and provenance remain in the file. The boundaries are illustrative and unverified, and the file contains no verified city-wide boundary.
 
-`frontend/src/components/NadorMap.jsx` displays these polygons, names and codes and centers the map on the supplied Centre-ville representative point. It is a geographical preview, not the client or technician workflow. Polygons are separate from the GeoJSON Points used for sites, technician positions and interventions. GeoJSON uses `[longitude, latitude]`; Leaflet's center prop uses `[latitude, longitude]`.
+`frontend/src/components/NadorMap.jsx` displays these polygons, names and codes and centers the map on the supplied Centre-ville representative point. The same map displays the client's saved sites and lets the site form select a position. Polygons are separate from the GeoJSON Points used for sites, technician positions and interventions. GeoJSON uses `[longitude, latitude]`; Leaflet's center prop uses `[latitude, longitude]`.
 
 ## Local development
 
@@ -136,7 +136,35 @@ Each row contains `secteur` (`_id`, `code`, French `label`), `total`, `completed
 
 The MongoDB pipeline is `$match` (client, Nador sectors, creation period), `$group` (sector totals and completed counts, with `$avg` for completed durations), `$lookup` (sector names), `$project` (response fields) and `$sort`. Completed duration is `(closedAt - createdAt) / 60000`. Open reports contribute null to `$avg`, so they do not dilute the average. Without a completed duration, the result is null; a real zero-duration completion gives zero. Legacy completed records lacking dates still count as completed but do not contribute a numeric duration. A report created in the period and completed later contributes its full resolution time.
 
-## Checks
+## Phase 5 frontend
+
+Copy `frontend/.env.example` to `frontend/.env` if you need to change the API URL. Its default is `http://localhost:5000/api`. Restart Vite after changing it. `VITE_*` values are public browser configuration; do not put secrets there.
+
+Start `npm run dev` in `backend/` and `frontend/` in two terminals, with the backend connected to a transaction-capable MongoDB. Visit the URL printed by Vite (normally `http://localhost:5173`). Use the existing seeded accounts and their current passwords; the initial demo password is `Demo123456!`. Seeding is a separate, insert-only operation and is not triggered by the frontend.
+
+| Browser route | Purpose |
+| --- | --- |
+| `/login` | Real API login; redirects an authenticated user to their role's dashboard |
+| `/client` | Own site/intervention counts, recent requests and Nador map |
+| `/client/sites` | Own sites, markers and edit links |
+| `/client/sites/new`, `/client/sites/:id/edit` | Controlled site form, active Nador sectors and map selection |
+| `/client/interventions` | Own requests and server-side status filtering |
+| `/client/interventions/new` | Report a breakdown on an owned site in an active sector |
+| `/client/interventions/:id` | Protected summary, status, history and existing notes |
+| `/technicien` | Basic technician account dashboard only |
+| `/unauthorized`, unmatched addresses | Role restriction and not-found screens |
+
+`AuthProvider` restores the session using `/auth/me`. The Axios request interceptor attaches the saved JWT; rejected sessions clear it. Route guards improve navigation while the existing backend remains responsible for authorization and ownership. The site form disables geographic edits after a report and still displays any 409 from a stale form. No backend endpoint, dependency, model or business rule was changed for Phase 5.
+
+The interface uses simple CSS, React state/effects and Context. There is no Redux, TanStack Query, registration UI, statistics screen, mission control UI or Phase 6 work. The Nador boundaries remain illustrative; the map does not claim an official city geofence. OpenStreetMap tiles need internet access; polygons come from the local reference file.
+
+### Frontend checks
+
+Run `npm run lint`, `npm run build`, and `npm run test:e2e` from `frontend/`. First install the browser with `npx playwright install chromium`. If that download is unavailable, the test config accepts `PLAYWRIGHT_EXECUTABLE_PATH` or `PLAYWRIGHT_CHANNEL`; the exact working local command is in [TESTING_GUIDE.md](TESTING_GUIDE.md#phase-5-the-real-react-screens).
+
+The 11 Playwright tests start the real existing API, seed a disposable MongoDB replica set and start Vite on unused ports. Core login/site/report tests make real HTTP requests. Dedicated error/empty/loading checks deliberately intercept browser requests. They never use the database in `backend/.env`. Test output and screenshots are ignored by Git. Vite builds successfully with a bundle-size advisory (Leaflet and shared GeoJSON are included); advanced bundle optimization is outside this basic phase.
+
+## Backend and build checks
 
 From `frontend/`, run `npm run lint` and `npm run build`.
 

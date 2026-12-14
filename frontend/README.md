@@ -1,16 +1,35 @@
-# React + Vite
+# GeoAssist frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Simple React JavaScript frontend for Nador, built with Vite.
 
-Currently, two official plugins are available:
+## Start
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Install with `npm ci`. Copy `.env.example` to `.env` if the backend URL differs from `http://localhost:5000/api`. Start the existing backend against a transaction-capable MongoDB, then run `npm run dev` here and open the address Vite prints.
 
-## React Compiler
+Use the existing seeded accounts. Their initial password is `Demo123456!`; insert-only seed reruns preserve any password changes. The frontend does not seed the database.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Included in Phase 5
 
-## Expanding the ESLint configuration
+- Real login/logout, session restoration and role-protected routes.
+- Client Overview, owned sites with create/edit forms, and geographical locking.
+- Breakdown reports, status filtering and protected details/history/existing notes.
+- Shared Nador polygons, saved site markers and map click coordinate selection.
+- Basic technician account dashboard, unauthorized and not-found pages.
+- Responsive plain CSS with loading/error/empty/success feedback.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Folders in `src/`: `components`, `pages`, `layouts`, `context`, `services`, `hooks`. No Redux, TanStack Query or TypeScript. Full technician controls and advanced screens belong to later authorized phases.
+
+## Checks
+
+```powershell
+npm run lint
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+The 11 browser tests start the real API and seed in a disposable MongoDB replica set. Install backend packages and make `mongod` available first. A specific browser may be selected with `PLAYWRIGHT_EXECUTABLE_PATH` or `PLAYWRIGHT_CHANNEL`; see the working local alternative in [TESTING_GUIDE.md](../TESTING_GUIDE.md#phase-5-the-real-react-screens). Reports/screenshots are ignored by Git.
+
+The build succeeds with a bundle-size advisory. Hosted BrowserRouter routes need a fallback to `index.html`; this phase does not deploy the project. OpenStreetMap backgrounds need internet; sector polygons come from the local source file and are illustrative, not verified official boundaries.
+
+See [CODE_EXPLAINED.md](../CODE_EXPLAINED.md#phase-5-understand-the-react-frontend) for beginner explanations and [PROGRESS.md](../PROGRESS.md) for actual test evidence.

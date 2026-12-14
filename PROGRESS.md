@@ -313,3 +313,74 @@ References: [MongoDB $avg](https://www.mongodb.com/docs/manual/reference/operato
 - Publication branch: `feat/phase-4-statistics-seed`; destination: `origin/main` in `darkaoui90/GeoAssist-`.
 - Changes are grouped into statistics, seed, tests and documentation commits. The tested implementation is unchanged; the publication check also passed `git diff --check`.
 - This authorization covers Phase 4 publication only. Phase 5 has not started, and the development database remains untouched.
+
+## Phase 5 — basic React frontend (2026-12-14)
+
+### Scope and baseline
+
+- Read the progress/rules and existing frontend, models, services and route contracts. The user explicitly authorized Phase 5 and asked to stop before Phase 6.
+- Reran `cd backend; npm test` before frontend changes: exit 0, 53 groups passed, 0 failed/skipped, about 24.7 seconds. This includes the real lifecycle/concurrency, ownership, seed and statistics checks from previous phases.
+- Kept every backend file and public API unchanged. Axios, React Router and React Leaflet were already installed; no new production dependency was needed.
+- Added only the requested frontend workflow scope: authentication, role routes/layout, client sites, reporting/list/filter/details/history, a basic technician dashboard, reusable Nador maps and responsive CSS. No full technician controls, statistics screen, note-writing form or Phase 6 work.
+
+### Completed implementation
+
+- Organized the frontend into `components/`, `pages/`, `layouts/`, `context/`, `services/` and `hooks/`. Replaced the Vite demonstration screen with the application; retained the existing React/Vite setup and source geography.
+- `services/api.js`: shared Axios base URL (`VITE_API_URL`, default `http://localhost:5000/api`), timeout, JWT request interceptor, protected-request 401 event and safe server/network error text.
+- `AuthProvider` and `useAuth`: real login, current user, initial session restoration via `/auth/me`, loading/error state and logout. Store only the returned JWT in localStorage. The frontend does not accept a client-selected role or user ID.
+- `ProtectedRoute` waits for session restoration, redirects unauthenticated users to Login and wrong-role users to Unauthorized. BrowserRouter/Routes/Route select pages; AppLayout uses Outlet for shared sidebar/header/footer and logout. Login redirects to the correct role dashboard. Missing paths get a 404 screen.
+- Client Overview loads real owned sites/reports for counts, recent rows and markers. The technician dashboard shows the authenticated account and deliberately offers no advanced controls.
+- Sites: list/map, create and edit forms, active sectors restricted to the reference's 13 Nador codes, required input/coordinate validation, map click selection and server error/success feedback. Existing inactive sectors stay visible on their saved site. Lookup comes from the existing list endpoints because no single-site GET endpoint exists.
+- Site locking: derive the displayed lock from owned interventions, disable sector/position/map edits after the first report, and send only name/address for locked sites. The existing backend transaction remains authoritative for stale/concurrent forms; a real 409 is displayed and no conflicting position is saved. `loadedFor` avoids showing another route's form values before loading finishes.
+- Reports: select an owned site in an active sector, submit only title/description/site ID, list the authenticated client's records, filter all four statuses on the server, display protected details/status/dates/history and read existing notes after completion. The server supplies trusted owner/position/sector/status/dates/history.
+- Map: reuse unchanged `data/nador-sectors.geojson` via `services/nador.js`; draw all 13 polygons with existing French/Arabic names and codes; center on Nador; show blue saved-site circles and an orange selected point. Map click returns `[longitude, latitude]`, while Leaflet rendering uses `[latitude, longitude]`. Boundaries remain explicitly illustrative, with no claimed official city geofence.
+- Reused Feedback, StatusBadge and InterventionTable components. Used controlled useState forms, useEffect reads with cleanup to ignore stale responses, Context for authentication and simple CSS. Tables scroll inside their cards on phones, with a swipe hint.
+- Added Playwright only as a development testing dependency, its config, an `npm run test:e2e` command, Node test globals in ESLint and ignored test output folders. The test fixture seeds/starts the real API and a temporary MongoDB replica set plus Vite on unused ports; no configured development database is used.
+- Updated root/frontend READMEs and both beginner guides with the exact files/functions, actual-code React examples, startup/browser-test instructions and manual defense checks.
+
+### Actual verification
+
+| Check | Observed result |
+| --- | --- |
+| Backend baseline `npm test` | Exit 0; 53 groups passed, 0 failed/skipped, about 24.7 seconds |
+| Authentication/layout increment | Lint/build passed; 3 real-browser scenarios exercised before site work; the initial Edge runner cleanup issue was resolved for final verification using existing Chromium |
+| Site increment browser run | Exit 0; 2 site/map/locking scenarios passed, about 13.5 seconds |
+| Report/security/form increment browser run | Exit 0; 4 scenarios passed, about 15.1 seconds |
+| Feedback/responsive increment browser run | Exit 0; 2 scenarios passed, about 14.6 seconds |
+| Final `npm run test:e2e` with the documented existing-Chromium executable override | Exit 0; all 11 browser scenarios passed, 0 failures, about 33.1 seconds |
+| Final frontend `npm run lint` | Exit 0; no lint errors |
+| Final frontend `npm run build` | Exit 0; production build succeeded; main JS about 550.6 kB / 162.0 kB gzip, with Vite's size advisory and no build errors |
+| Live background map | At least one real OpenStreetMap tile loaded in the final layout test; source polygons and marker counts checked separately |
+| Visual review | Inspected desktop dashboard, phone dashboard and phone site form screenshots; login and final screenshots also checked during finishing review |
+| Documentation checks | Markdown fences, JSON examples and relative file-link targets passed for both READMEs, PROGRESS.md and both beginner guides |
+| `git diff --check` | Passed; only normal Windows line-ending notices |
+| Backend/source preservation | No backend diff; GeoJSON SHA-256 unchanged: `5196cd82da88b794d7ccc912b41689db29188b2b2970d4bb496974efdb1450d9` |
+
+Final browser scenarios cover:
+
+- Anonymous route protection, invalid login, client login, session restore, logout/back navigation and invalid saved tokens; a simulated failed login request has clear network wording.
+- Technician login/basic dashboard, role rejection in both directions, role-home navigation and unmatched URLs.
+- Real map selection, Point coordinate order, site creation, unlocked sector/position changes and saved rows.
+- Reported-site field locking and allowed address updates; stale unlocked form versus a real first report results in backend 409 with unchanged coordinates.
+- Real breakdown creation, trusted site/owner/sector/Point copies, initial history, all four status filters, protected details and completed history/notes.
+- Direct foreign site/report IDs, blank names, coordinate bounds and inactive sectors excluded from new choices.
+- Loading/empty/network-error UI with deliberately intercepted requests in the feedback test. These are explicit UI simulations, not claims about successful real API replies.
+- Desktop and 390px phone layouts, table-only horizontal scrolling, form usability, all 13 polygons plus the client's markers and no uncaught page errors in the layout test.
+
+### Environment and limits
+
+- The Chromium download first failed and the installed Edge browser stalled while cleaning up its temporary browser profile. Final passing tests used the existing Playwright Chromium headless executable, selected through `PLAYWRIGHT_EXECUTABLE_PATH`; exact commands are in TESTING_GUIDE.md. Test setup/label/locator issues found during development were corrected before the final passing run.
+- OpenStreetMap is an external tile service. Local polygons/markers render independently; a successful tile observation does not guarantee future network availability.
+- The configured development database and `.env` were not changed or seeded. No existing records, passwords or source GeoJSON were deleted, relocated or overwritten. The UI uses real accounts/data and the existing backend's security/business rules.
+- Phase 5 is deliberately a functional partial frontend. Full technician and statistics screens, final acceptance and external defense deliverables remain. Phase 6 was not started. No Phase 5 commit or push is authorized/performed.
+- Updated planning estimate: about 80% overall (rough range 75–85%) using the visible rubric in CODE_EXPLAINED.md; not a coverage percentage or defense grade.
+
+Suggested commit: `feat(frontend): add authenticated client workflows and Nador maps`
+
+### Phase 5 publication authorization (2026-12-14)
+
+- The user explicitly requested pushing the tested Phase 5 work on a new branch and merging it into `main`.
+- Publication branch: `feat/phase-5-basic-react`; destination: `origin/main` in `darkaoui90/GeoAssist-`.
+- Commit groups: React client workflows and Nador maps; browser tests and configuration; beginner guides and progress.
+- Verification evidence remains the 53 backend groups, 11 passing browser scenarios, frontend lint/build and documentation checks recorded above. The tested implementation is unchanged during publication, and `git diff --check` passed again.
+- This authorization covers Phase 5 publication only. Phase 6 has not started, and development data remains untouched.

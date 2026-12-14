@@ -1,12 +1,12 @@
 # GeoAssist: understand the code step by step
 
-This is your beginner's guide to the existing foundation and Phases 1–4. Read it alongside the files. Each future phase you authorize should add its explanation here and its practical checks to [TESTING_GUIDE.md](TESTING_GUIDE.md).
+This is your beginner's guide to the existing foundation and Phases 1–5. Read it alongside the files. Each future phase you authorize should add its explanation here and its practical checks to [TESTING_GUIDE.md](TESTING_GUIDE.md).
 
 ## 1. What are we building?
 
 A client owns places called sites. When equipment breaks at one of those sites, the client creates an intervention: a record asking for technical help. Later, technicians will find nearby requests, take a mission and finish it.
 
-The working code currently handles accounts, sectors, sites, reporting, technician availability/position, nearby discovery, assignment, lifecycle, notes/history and client statistics. The complete fictional Nador seed supports demonstrations. A small boundary preview is present; the client/technician product workflow screens are still to come.
+The backend handles accounts, sectors, sites, reporting, technician availability/position, nearby discovery, assignment, lifecycle, notes/history and client statistics. The React frontend now handles real login, client sites, breakdown reporting, lists, filters, details/history and Nador map selection. The technician screen is basic. The complete fictional Nador seed supports demonstrations.
 
 ## 2. What does MERN mean?
 
@@ -14,7 +14,7 @@ The working code currently handles accounts, sectors, sites, reporting, technici
 | --- | --- |
 | MongoDB | Stores users, sectors, sites and interventions |
 | Express | Receives HTTP requests and sends responses |
-| React | Shows a Nador map preview; product forms and role screens are still to come |
+| React | Shows login, client forms/lists/history, Nador maps and a basic technician workspace |
 | Node.js | Runs the backend JavaScript outside the browser |
 | Mongoose | Helps JavaScript work with MongoDB using schemas and models |
 
@@ -54,7 +54,7 @@ We split the work because each file should have a clear job. This is Single Resp
 | `backend/tests/` | Check behavior with a temporary real database |
 | `backend/scripts/test-postman.js` | Start an isolated API/database and run saved HTTP checks |
 | `postman/collections/phase1/` | Saved requests and assertions |
-| `frontend/src/App.jsx` | Nador preview above the current React starter screen |
+| `frontend/src/App.jsx` | Frontend routes: which page appears for each URL |
 
 ## 4. Understand the four main models
 
@@ -318,23 +318,23 @@ Tests show that the cases we exercised passed. They cannot promise that every po
 
 ## 13. How far along is the whole project?
 
-After Phase 4, **about 65% of the complete project** is a reasonable working estimate, with a rough range of 60-70%. It is a planning judgment, not a measured coverage score or an official defense grade. Earlier estimates were 35% after initial Phase 1, 40% after the Nador update, 50% after Phase 2 and 60% after Phase 3.
+After Phase 5, **about 80% of the complete project** is a reasonable working estimate, with a rough range of 75-85%. It is a planning judgment, not a measured coverage score or an official defense grade. Earlier estimates were 35% after initial Phase 1, 40% after the Nador update, 50% after Phase 2, 60% after Phase 3 and 65% after Phase 4.
 
 Here is the rubric used to make that estimate visible:
 
 | Area | Weight out of 100 | Estimated earned points | Evidence |
 | --- | --- | --- | --- |
-| Backend functionality | 50 | 50 | Requested MVP API scope implemented, including client statistics; final UI integration/acceptance still pending |
-| React product interface | 30 | 3 | Nador boundaries/labels preview works; role spaces, forms and integration remain |
-| Testing and technical documentation | 10 | 9 | Phase 1–4 checks, lifecycle units and guides exist; product UI still needs checks/docs |
-| Defense and final deliverables | 10 | 3 | Complete Nador demonstration seed and backend walkthroughs verified; final acceptance/external deliverables remain unverified |
-| **Total** | **100** | **65** | **Approximate overall completion** |
+| Backend functionality | 50 | 50 | Requested MVP API scope implemented, including client statistics; final acceptance still pending |
+| React product interface | 30 | 18 | Real authentication, client site/report workflows and Nador maps; full technician and statistics screens remain |
+| Testing and technical documentation | 10 | 9 | 53 backend groups, 11 browser scenarios and beginner guides; later UI workflows still need checks |
+| Defense and final deliverables | 10 | 3 | Complete Nador demo seed and code walkthroughs verified; final acceptance/external deliverables remain unverified |
+| **Total** | **100** | **80** | **Approximate overall completion** |
 
 External deliverables include Jira, Figma and diagrams. Their completion has not been established here; that does not prove you have not worked on them elsewhere.
 
 The Phase 1 implementation itself is complete against its current scope, with its checks passing. That is different from the whole project being complete.
 
-Still to implement or complete: React workflow screens/maps, their tests, final acceptance and defense deliverables. The seed includes a reproducible statistics example, and the required lifecycle unit checks are present. No later phase has started.
+Still to implement or complete: full technician and statistics frontend workflows, their tests, final acceptance and defense deliverables. The seed includes a reproducible statistics example, and the required lifecycle unit checks are present. Phase 6 has not started.
 
 ## 14. Explain Phase 1 in your defense
 
@@ -365,7 +365,7 @@ The `insertMissing` helper uses `$setOnInsert`: insert the supplied values if th
 
 Nothing in this seed deletes or moves old records. An older database can still contain legacy sectors in API results. Selecting Nador codes and cleaning/migrating older data are separate tasks; removal needs the user's permission. This update changes the new demo dataset, not existing ownership, locations or historical reports.
 
-`frontend/src/components/NadorMap.jsx` imports the exact same GeoJSON as text with Vite's `?raw` option, then parses it. `MapContainer` initializes the map on the Centre-ville point, `TileLayer` supplies the OpenStreetMap basemap, and each `GeoJSON` component draws one polygon. A `Tooltip` shows its existing French/Arabic names and code. Rendering names as React text avoids treating file properties as HTML. Leaflet's stylesheet and a fixed map height make the map render correctly.
+The initial `frontend/src/components/NadorMap.jsx` imported the GeoJSON as text with Vite's `?raw` option. Phase 5 shares that reading through `services/nador.js` so the sector choices use the same codes. `MapContainer` initializes the map on the Centre-ville point, `TileLayer` supplies the OpenStreetMap basemap, and each `GeoJSON` component draws one polygon. A `Tooltip` shows its existing French/Arabic names and code. Rendering names as React text avoids treating file properties as HTML. Leaflet's stylesheet and a fixed map height make the map render correctly.
 
 Notice the two coordinate conventions:
 
@@ -381,7 +381,7 @@ The original polygon coordinate order is passed to the GeoJSON layer unchanged. 
 
 The file explicitly says its boundaries are unverified and contains no city-wide boundary. Therefore the map labels them illustrative; these polygons are not presented as an official legal boundary or used as a new hard API geofence. The existing Point validation still checks valid geographic numbers and ordering. The extra ray-casting test checks that demo anchors lie inside the supplied polygons; it does not verify the polygons against the real world.
 
-The preview itself adds no technician workflow controls. Phases 2 and 3 add their backend APIs below; product workflow screens remain later-phase work. `AGENTS.md` records the Nador-only rule for future development sessions.
+The geographical preview originally added no workflow controls. Phases 2 and 3 added backend APIs below; Phase 5 connects the client screens and reuses the map. `AGENTS.md` records the Nador-only rule for future development sessions.
 
 Component reference: [React Leaflet v5 components](https://react-leaflet.js.org/docs/api-components/).
 
@@ -745,6 +745,170 @@ The full backend suite now has 53 groups. The standalone Phase 4 saved run has 1
 > I take the client ID from authentication and filter their Nador reports by creation date. MongoDB groups them by sector, counts totals/completions, and averages only completed durations. Open reports contribute null to the average. I keep inactive sectors with historical reports, attach their names, and format the response. The seed preserves existing data and adds a same-sector 30/90-minute example plus one open report so I can verify 3/2/60.
 
 Practise explaining why `$match` comes before `$group`, why open reports do not enter the average, why `null` differs from zero, why the end bound is the following midnight, and why rerunning the seed does not reset user edits.
+
+## Phase 5: understand the React frontend
+
+### The architecture in one picture
+
+```mermaid
+flowchart LR
+    Browser[Browser URL] --> Router[App routes]
+    Router --> Guard[ProtectedRoute checks session and role]
+    Guard --> Layout[AppLayout: navigation and Outlet]
+    Layout --> Page[Page: form or list]
+    Page --> Service[Frontend service]
+    Service --> Axios[Axios instance and JWT interceptor]
+    Axios --> API[Existing Express API]
+    API --> Database[(MongoDB)]
+```
+
+The frontend does not connect to MongoDB directly. It asks the existing backend. The backend still decides who may read or change each record. We did not change a backend endpoint for this phase.
+
+### What belongs in each folder?
+
+All paths below start in `frontend/`.
+
+| File or folder | Job |
+| --- | --- |
+| `src/main.jsx` | Start React, BrowserRouter and AuthProvider |
+| `src/App.jsx` | List browser routes and group them by client/technician role |
+| `src/context/AuthContext.js` | Create the place where shared authentication information lives |
+| `src/context/AuthProvider.jsx` | Hold the current user, restore login, log in and log out |
+| `src/hooks/useAuth.js` | Read AuthContext with one short function |
+| `src/services/api.js` | One Axios instance, JWT attachment, 401 handling and error wording |
+| `src/services/authService.js` | Call `/auth/login` and `/auth/me` |
+| `src/services/siteService.js` | Fetch owned sites, fetch active Nador sectors and create/update a site |
+| `src/services/interventionService.js` | Fetch lists/details and create a report |
+| `src/services/nador.js` | Read the unchanged GeoJSON once; share its codes, polygons and map center |
+| `src/layouts/AppLayout.jsx` | Sidebar, account header, logout button, content slot and footer |
+| `src/components/ProtectedRoute.jsx` | Wait for session checking; redirect missing or wrong-role users |
+| `src/components/Feedback.jsx` | Reuse loading, error and success messages |
+| `src/components/StatusBadge.jsx` | Display a colored status label |
+| `src/components/statusLabels.js` | Shared status words and readable date formatting |
+| `src/components/InterventionTable.jsx` | Reuse the same intervention rows on Overview and the list page |
+| `src/components/NadorMap.jsx` | Draw boundaries, saved markers and the selected point; report map clicks to its parent |
+| `src/pages/LoginPage.jsx` | Controlled email/password form and role-based redirection |
+| `src/pages/ClientDashboard.jsx` | Load real sites/reports; show counts, recent reports and the map |
+| `src/pages/TechnicianDashboard.jsx` | Show the authenticated technician's account; no mission controls |
+| `src/pages/SitesPage.jsx` | Load owned sites and show their table/map |
+| `src/pages/SiteFormPage.jsx` | Load form choices, detect a reported site, validate and save |
+| `src/pages/InterventionsPage.jsx` | Load the connected client's reports with the chosen status filter |
+| `src/pages/InterventionFormPage.jsx` | Select an owned active-sector site and submit a breakdown |
+| `src/pages/InterventionDetailPage.jsx` | Read protected summary, dates, status, history and existing notes |
+| `src/pages/MessagePage.jsx` | Reuse one simple screen for unauthorized and missing pages |
+| `src/index.css`, `src/App.css` | Global defaults and the responsive blue/white interface |
+| `index.html`, `.env.example` | Page metadata and public API URL example |
+| `tests/phase5.spec.js`, `playwright.config.js` | Repeatable real-browser checks and browser configuration |
+| `package.json`, `package-lock.json`, `eslint.config.js` | Browser-test command/dev dependency and Node globals for test files |
+
+Only Playwright was added, as a development test dependency. Axios, React Router and React Leaflet already existed. There is no Redux, TanStack Query, new production dependency or new backend architecture. `.gitignore` excludes browser reports/screenshots. The root progress, README and both guides were updated; `frontend/README.md` now explains this app instead of the Vite template.
+
+### Props: information passed to a child
+
+In `ClientDashboard`, we render:
+
+```jsx
+<NadorMap sites={sites} />
+<InterventionTable interventions={reports.slice(0, 4)} />
+```
+
+`sites` and `interventions` are props. Think of props as instructions and information handed to a smaller component. The map draws the sites it receives. The table shows the reports it receives. Neither needs to fetch those records again.
+
+The site form also passes a function: `onPositionChange={selectPosition}`. When the map is clicked, the map calls that function with `[longitude, latitude]`. The parent form decides how to store the answer. This is how two small components cooperate without sharing hidden global variables.
+
+### State and useState: a component's memory
+
+In `InterventionsPage`:
+
+```jsx
+const [status, setStatus] = useState('')
+```
+
+`status` remembers the currently selected filter. `setStatus('terminee')` changes it. React then draws the page again using the new value. The empty string means all statuses.
+
+In `SiteFormPage`, `form` remembers the name, address, sector, longitude and latitude. `loading` remembers whether initial data is still arriving. `saving` remembers whether the save request is in progress, so the button can be disabled. These values belong to that screen rather than the whole application.
+
+### Controlled forms: React remembers what you type
+
+The actual site form connects an input's value and change handler:
+
+```jsx
+<input name="name" value={form.name} onChange={changeField} />
+```
+
+`changeField` creates a new form object using `{ ...form, [event.target.name]: event.target.value }`. The `...form` part keeps the other answers. The computed field name changes only the answer you typed. React state is updated instead of changing the old object directly.
+
+`handleSubmit` calls `event.preventDefault()` to stop the browser reloading the document. It checks blank text, calls the service, then navigates back with a success message. Required fields and coordinate min/max also use the browser's simple form validation. The backend validates again.
+
+### useEffect: read data when a page opens or a filter changes
+
+`SitesPage` calls `getSites()` in an Effect with `[]`. It loads that page's data when mounted. `InterventionsPage` uses `[status]`, so it fetches again whenever the selected status changes. The service sends `?status=terminee` when Completed is chosen.
+
+The Effects use `let ignore = false` and set it to `true` in cleanup. If you leave a page or quickly change a filter, a previous reply must not overwrite the current screen. Cleanup tells the old request's callbacks to ignore their answer. This does not cancel the HTTP request; it prevents stale state updates. React's development StrictMode may run an Effect twice, which is why cleanup matters. These Effects read data; create/update requests happen only in submit handlers. See [React's Effect guide](https://react.dev/reference/react/useEffect).
+
+### Context API and useAuth: share one login state
+
+`AuthContext` is like one shared notice board. `AuthProvider` puts `{ user, loading, error, login, logout }` on it. `useAuth()` reads the board. The layout needs the user's name and logout function; the route guard needs the role; Login needs the login function. Passing these through every page as props would repeat work. [React Context](https://react.dev/learn/passing-data-deeply-with-context) provides them to the components below the provider.
+
+The login flow is short:
+
+1. `LoginPage.handleSubmit` calls Context's `login(email, password)`.
+2. `loginRequest` calls the real `POST /api/auth/login`.
+3. The provider saves the returned JWT under `geoassist-token` in localStorage and stores the returned user in React state.
+4. Login redirects a client to `/client` or a technician to `/technicien`.
+5. After a refresh, `restoreSession` calls `GET /api/auth/me` using the saved token. The frontend does not trust a role typed into localStorage.
+6. `logout` removes the token and clears the user. The route guard then returns the login page.
+
+localStorage survives a refresh; React state does not. This is why we use the token to ask the server for the user again. No frontend secret or database password is stored in this code.
+
+### Axios instance and interceptors: one messenger
+
+`api.js` creates one messenger with a backend base URL and a 15-second timeout. `siteService.getSites()` only needs to call `api.get('/sites')`; it does not repeat the server address.
+
+Before each request, the request interceptor reads the saved token and adds `Authorization: Bearer <token>`. Imagine putting your entry pass on every envelope automatically. If a protected request returns 401, the response interceptor sends a `session-expired` browser event; the provider hears it and logs out. Invalid credentials on `/auth/login` stay as a login-form error. Interceptors are supported directly by [Axios](https://axios-http.com/docs/interceptors).
+
+`errorMessage` displays the backend's safe `message` when present. If there is no server response, it explains that the server cannot be reached. Services return `response.data`, so pages receive the JSON rather than the entire Axios response wrapper.
+
+### React Router, Layout and Outlet: an address and a content slot
+
+`BrowserRouter` watches the browser URL. `Routes` selects a matching `Route` from `App.jsx`. `Link` navigates without asking the server for an entirely new document. `NavLink` also knows when its navigation item is active.
+
+There are two nested Outlet slots:
+
+- `ProtectedRoute` renders its `Outlet` only after a valid session and correct role are known.
+- `AppLayout` keeps the sidebar and header visible, then renders the matched page in its `Outlet` inside `<main>`.
+
+For `/client/sites`, the result is: client guard → shared layout → SitesPage. `useNavigate` moves to another route after a successful save. `useParams` reads the `:id` portion of a detail/edit URL. `useLocation` reads the success message passed with navigation. [React Router's routing guide](https://reactrouter.com/7.18.7/start/declarative/routing) explains nested routes and Outlet.
+
+The guard redirects a missing session to Login and a wrong role to Unauthorized. It is a navigation helper. The backend checks the JWT, role and record ownership on every protected API request even if someone bypasses the screen.
+
+### The site lock and trusted reporting
+
+`SiteFormPage.loadForm` reads owned sites, active sectors and owned interventions. If an intervention already references the edited site, `locked` is true. Sector/coordinate controls are disabled and map clicks stop selecting. Saving sends only name/address for that locked site.
+
+A stale form can still happen: someone reports the site after you open an unlocked form. We display the backend's 409 instead of pretending the change succeeded. The real transaction rule from Phase 1 remains the final protection. `loadedFor` also ensures a previous site's form is not shown as a new route's editable data before its own loading finishes.
+
+`InterventionFormPage` sends only title, description and site ID. It never lets a client choose a different owner, creation date, position or initial status. The server copies those trusted values. The detail page uses the protected API rather than finding reports in a hardcoded list. Completed history/notes remain readable, but no new note-writing interface is part of Phase 5.
+
+### The Nador map: positions in and clicks out
+
+`services/nador.js` reads the existing source file. Active sector choices are filtered using its 13 exact codes, so preserved legacy sectors do not become new Nador choices. Existing user records are not deleted or relocated.
+
+`NadorMap` receives saved sites and draws blue `CircleMarker` points. It receives `position` and draws an orange selected point. `MapClick` uses `useMapEvents` to receive a click and call the parent's handler. Remember the swap: Leaflet gives `lng` and `lat`, the form stores `[lng, lat]`, and the map renders a Point using `[coordinates[1], coordinates[0]]`. Choosing a sector is separate from selecting a point; illustrative polygons are not treated as an official city geofence.
+
+### What the checks prove
+
+The backend baseline passed all 53 groups before UI work. The final 11 browser tests run the real API and real seed against a temporary MongoDB replica set. They cover authentication/role routes, session restore/logout, site creation/editing/map clicks, locked geography, concurrent first-report conflicts, breakdown creation, all status filters, protected details/history/notes, bad inputs and responsive layout.
+
+One test deliberately intercepts requests to exercise loading, empty and network-error messages; a login failure test also aborts its request. These are UI failure simulations, not successful live API responses. Desktop/mobile screenshots were inspected, and the map test checked 13 polygons plus saved markers. The configured development database is not touched. Browser output is temporary and ignored by Git. Passing these cases is evidence for this phase; it is not proof of every possible production/browser/network situation.
+
+### Explain Phase 5 during the defense
+
+Practice this in your own words:
+
+> React remembers form answers with useState and reads server data with useEffect. Context shares the authenticated user. Axios attaches the JWT before API requests. React Router chooses the page, while Outlet puts it inside the shared layout. The backend still protects records and locks a site's geography after its first report. The map uses our unchanged Nador GeoJSON and swaps longitude/latitude only when passing positions to Leaflet.
+
+Phase 5 is intentionally partial: full technician controls, statistics screens and later features are not included. Phase 6 has not started.
 
 ## Maintaining this guide
 

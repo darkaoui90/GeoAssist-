@@ -1,6 +1,6 @@
 # GeoAssist: test it one small step at a time
 
-This guide covers the existing backend foundation and Phases 1–4. You do not need to understand all the code yet. Follow the steps in order, and compare what you see with the expected result.
+This guide covers the existing backend foundation and Phases 1–5. You do not need to understand all the code yet. Follow the steps in order, and compare what you see with the expected result.
 
 We will add a new section here after each future phase you authorize. Keep the older sections: they help us check that new work did not break older work.
 
@@ -59,7 +59,7 @@ npm run test:postman
 
 Expected: 9 requests, 12 assertions, 0 failures, and the command finishes successfully. An assertion is one thing the test checks. This command also starts its own temporary database and API. You do not need to log into Postman for this local run; its signed-out notice alone is not a test failure.
 
-For the frontend scaffold:
+For the frontend:
 
 ```powershell
 cd C:\Users\LENOVO\Desktop\Geoassist\frontend
@@ -68,7 +68,7 @@ npm run lint
 npm run build
 ```
 
-Expected: no lint errors and a successful build. This checks the existing React scaffold. The GeoAssist screens are not built yet.
+Expected: no lint errors and a successful build. Phase 5 adds real login, site and reporting screens; their browser checks are explained at the end of this guide. A bundle-size warning is an advisory, not a build failure.
 
 ## 3. Prepare for testing requests yourself
 
@@ -847,6 +847,144 @@ Phase 4 checklist:
 - [ ] The fresh seed meets all minimum counts and uses Nador Points.
 - [ ] Repeated seeds preserve existing records.
 - [ ] All earlier regression checks still pass.
+
+## Phase 5: the real React screens
+
+### A. Let the browser test the screens for you
+
+Think of this test as a robot that opens a browser and presses the buttons for you.
+
+Install the frontend packages and the test browser once:
+
+```powershell
+cd C:\Users\LENOVO\Desktop\Geoassist\frontend
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+Expected: **11 passed** and the command finishes successfully. You also need the backend packages installed and `mongod` available, as in Step 2 above. You do not need to start your normal backend or seed your normal database for this command.
+
+On this computer the new browser download was unavailable and the installed Edge browser stalled while cleaning up its test profile. We successfully ran all 11 tests using an existing Playwright Chromium browser instead:
+
+```powershell
+$env:PLAYWRIGHT_EXECUTABLE_PATH = "$env:LOCALAPPDATA\ms-playwright\chromium_headless_shell-1148\chrome-win\headless_shell.exe"
+npm run test:e2e
+```
+
+Use that alternative only if this file exists on your computer. On another computer, normally install Chromium using the first command. You can remove the override afterward with `Remove-Item Env:PLAYWRIGHT_EXECUTABLE_PATH`. The test configuration also accepts `PLAYWRIGHT_CHANNEL` for an installed browser; this phase's final passing run did not use Edge.
+
+What happens behind the scenes:
+
+1. A separate, temporary MongoDB starts on a free port.
+2. The real seed adds the demo accounts and Nador records to that temporary database.
+3. The real Express backend and Vite frontend start on other free ports.
+4. The robot tests login, logout, role restrictions, site editing, reporting, filtering, details, errors and phone layout.
+5. Test servers stop and the temporary MongoDB data is removed.
+
+Your development database is untouched. Most checks use real API answers. The test named `feedback` deliberately imitates failed, slow or empty replies to check the messages on screen. It does not claim those replies came from MongoDB.
+
+### B. Start the project yourself
+
+For your own demonstration, keep your transaction-capable database running. The setup in Step 3 above explains this. Use your existing data; if you need missing demo accounts, run the insert-only `npm run seed` from `backend/`. It preserves existing edits and passwords.
+
+Open one terminal:
+
+```powershell
+cd C:\Users\LENOVO\Desktop\Geoassist\backend
+npm run dev
+```
+
+Open another terminal:
+
+```powershell
+cd C:\Users\LENOVO\Desktop\Geoassist\frontend
+npm run dev
+```
+
+Open the address printed by Vite, normally `http://localhost:5173`. If your backend uses another address, copy `frontend/.env.example` to `frontend/.env`, edit `VITE_API_URL` and restart the frontend. The URL must include `/api`, for example `http://localhost:5000/api`.
+
+### C. Log in as a client
+
+Enter `client1@geoassist.ma` and the initial demo password `Demo123456!`. Click **Sign in**.
+
+Expected: the client Overview page opens. You see your name, live counts, recent interventions and a Nador map. Counts depend on your database; they are not fixed numbers in React. If you changed the seeded account's password earlier, use that password instead.
+
+Try the wrong password first. Expected: **Invalid credentials**. The app must not open the client workspace.
+
+Refresh after a successful login. Expected: you stay signed in because the app checks your saved token with `/api/auth/me`.
+
+### D. Add a site
+
+1. Click **My sites**, then **+ Add a site**.
+2. Enter `My Nador test workshop` as the name and a fictional Nador address.
+3. Choose **Centre-ville** from the active sectors.
+4. Click a location in Nador on the map. Longitude and latitude fill themselves.
+5. For an easy repeatable example, you can type longitude `-2.9273164` and latitude `35.1778755`.
+6. Click **Save site**.
+
+Expected: **Site created successfully.** Your site appears in the table and as a blue map marker. The database Point uses `[-2.9273164, 35.1778755]`, in that order. The selected position was orange in the form. Sector boundaries are examples for the project, not verified official boundaries.
+
+Leave a required field empty or enter longitude `181`. Expected: the browser stops submission. Spaces alone in the name/address also produce a clear error.
+
+### E. Edit it before reporting
+
+Find the new site and click **Edit site**. Change its name or address and save.
+
+Expected: **Site updated successfully.** Because this new site has no intervention yet, its sector and position can still be changed. Do not expect this freedom for seeded sites that already have reports.
+
+### F. Report a breakdown
+
+1. Click **Interventions**, then **+ Report a breakdown**.
+2. Select your test workshop. Only your sites in active sectors are offered.
+3. Enter a title, such as `Water pump stopped`.
+4. Enter a description, such as `The pump stops after starting. Please inspect the power supply.`
+5. Click **Submit report**.
+
+Expected: **Breakdown reported successfully.** The new row has **Awaiting assignment** status. React sends the title, description and site ID; the server supplies the owner, sector, position, dates and initial history.
+
+### G. Filter and open the details
+
+Use **Filter by status**. Select **Completed**, then **Awaiting assignment**, then **All statuses**. Assigned and In progress are also available. A status with no matching records should show **No interventions found.**
+
+Open **View details** on your new report. Expected: its description, site, sector, creation date and initial history entry appear. Open a completed demo report too: its four lifecycle entries and existing notes remain readable. This phase shows notes but does not add a note-writing form.
+
+### H. Check the site lock
+
+Return to **My sites** and edit the workshop you just reported.
+
+Expected: a message explains that sector and position are locked. Those fields are disabled. The map no longer changes them when clicked. You can still edit the site's name and address.
+
+The robot also tests the harder case: a report is created while an unlocked edit form is already open. Saving different coordinates then displays the real backend's 409 error and leaves the saved position unchanged. Disabled fields alone are not the security rule; the backend enforces it.
+
+### I. Check roles, logout and direct addresses
+
+- Click **Log out**. Expected: the login page returns and the token is removed.
+- Open `/client/sites` while logged out. Expected: the login page.
+- Log in as `tech1@geoassist.ma` with the current demo password. Expected: the basic technician dashboard, with account information and no mission controls.
+- As a technician, open `/client`. Expected: **Access restricted**.
+- As a client, open `/technicien`. Expected: **Access restricted**.
+- Open `/anything-missing`. Expected: **Page not found**.
+- Log in as client 2. Expected: their own sites and reports, rather than client 1's records.
+
+The automated checks also try another client's known site/report IDs directly. The backend denies them; the frontend displays the error without showing the protected record.
+
+### J. Check the phone layout and failure messages
+
+Make the browser window narrow, or use its phone preview. Navigation moves above the content, forms stack and the page should not scroll sideways. Tables have their own horizontal scroll; swipe them to find the last columns and actions.
+
+Stop your development API and try loading the sites page. Expected: **Cannot reach the server. Please try again.** Start the API again and reload. Loading and empty-result messages are checked automatically too.
+
+The map uses the local polygons but gets background tiles from OpenStreetMap. With no internet, the background can be gray while the boundaries and markers still work. At least one live background tile loaded during the final browser verification; that is not a guarantee of external tile availability at every moment.
+
+### K. Build and lint
+
+```powershell
+npm run lint
+npm run build
+```
+
+Expected: exit code 0 for each. The production files are written to `frontend/dist/`. The build currently prints a size advisory for its main bundle; there are no build errors. For hosted BrowserRouter routes, the host must serve `index.html` when a frontend route is refreshed. This phase does not deploy the app.
 
 ## Maintaining this guide
 

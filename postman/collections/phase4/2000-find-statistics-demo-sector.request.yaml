@@ -1,0 +1,12 @@
+$kind: http-request
+name: Find statistics demo sector
+order: 2000
+method: GET
+url: '{{baseUrl}}/api/secteurs'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Find statistics demo sector', () => pm.response.to.have.status(200));
+      pm.collectionVariables.set('statsSectorId', pm.response.json().find(s => s.code === 'NDR-AREA-008')._id);

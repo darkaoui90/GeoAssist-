@@ -1,0 +1,9 @@
+$kind: http-request
+name: Reject anonymous statistics access
+order: 14000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject anonymous statistics access', () => pm.response.to.have.status(401));

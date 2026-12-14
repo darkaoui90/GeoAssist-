@@ -1,0 +1,13 @@
+$kind: http-request
+name: Reject identity override filter
+order: 9000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs?client=another-client'
+queryParams:
+  client: 'another-client'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject identity override filter', () => pm.response.to.have.status(400));

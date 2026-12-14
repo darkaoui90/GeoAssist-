@@ -1,0 +1,13 @@
+$kind: http-request
+name: Reject incomplete period
+order: 8000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs?startDate=2026-11-20'
+queryParams:
+  startDate: '2026-11-20'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject incomplete period', () => pm.response.to.have.status(400));

@@ -1,0 +1,15 @@
+$kind: http-request
+name: Check selected period statistics
+order: 4000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs?startDate={{demoDate}}&endDate={{demoDate}}'
+queryParams:
+  startDate: '{{demoDate}}'
+  endDate: '{{demoDate}}'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Check selected period statistics', () => pm.response.to.have.status(200));
+      pm.test('30 and 90 minutes plus open gives 3 and 2 and 60', () => { const row=pm.response.json().find(r=>r.secteur.code==='NDR-AREA-008'); pm.expect(row.total).to.equal(3); pm.expect(row.completed).to.equal(2); pm.expect(row.averageResolutionMinutes).to.equal(60); pm.expect(row.secteur.label).to.equal('Quartier administratif'); pm.expect(Object.keys(row).sort()).to.eql(['averageResolutionMinutes','completed','secteur','total']); });

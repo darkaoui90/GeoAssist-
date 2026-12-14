@@ -1,0 +1,12 @@
+$kind: http-request
+name: Check all time and open sector average
+order: 5000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Check all time and open sector average', () => pm.response.to.have.status(200));
+      pm.test('open-only sector average is null', () => { const row=pm.response.json().find(r=>r.secteur.code==='NDR-AREA-010'); pm.expect(row.completed).to.equal(0); pm.expect(row.averageResolutionMinutes).to.equal(null); });

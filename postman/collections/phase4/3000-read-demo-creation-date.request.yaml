@@ -1,0 +1,15 @@
+$kind: http-request
+name: Read demo creation date
+order: 3000
+method: GET
+url: '{{baseUrl}}/api/interventions?secteur={{statsSectorId}}'
+queryParams:
+  secteur: '{{statsSectorId}}'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Read demo creation date', () => pm.response.to.have.status(200));
+      pm.test('three demo records exist', () => pm.expect(pm.response.json()).to.have.lengthOf(3));
+      pm.collectionVariables.set('demoDate', pm.response.json()[0].createdAt.slice(0,10));

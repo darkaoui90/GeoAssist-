@@ -1,0 +1,14 @@
+$kind: http-request
+name: Reject reversed period
+order: 7000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs?startDate=2026-11-21&endDate=2026-11-20'
+queryParams:
+  startDate: '2026-11-21'
+  endDate: '2026-11-20'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject reversed period', () => pm.response.to.have.status(400));

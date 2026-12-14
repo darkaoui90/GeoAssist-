@@ -1,0 +1,14 @@
+$kind: http-request
+name: Reject impossible calendar date
+order: 6000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs?startDate=2026-02-30&endDate=2026-03-01'
+queryParams:
+  startDate: '2026-02-30'
+  endDate: '2026-03-01'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject impossible calendar date', () => pm.response.to.have.status(400));

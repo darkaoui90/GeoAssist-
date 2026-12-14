@@ -1,0 +1,15 @@
+$kind: http-request
+name: Keep first client demo out of second client statistics
+order: 11000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs?startDate={{demoDate}}&endDate={{demoDate}}'
+queryParams:
+  startDate: '{{demoDate}}'
+  endDate: '{{demoDate}}'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Keep first client demo out of second client statistics', () => pm.response.to.have.status(200));
+      pm.test('foreign sector demo absent', () => pm.expect(pm.response.json().some(r=>r.secteur.code==='NDR-AREA-008')).to.equal(false));

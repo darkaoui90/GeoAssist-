@@ -1,0 +1,15 @@
+$kind: http-request
+name: Empty period has no sector rows
+order: 15000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs?startDate=1900-01-01&endDate=1900-01-31'
+queryParams:
+  startDate: '1900-01-01'
+  endDate: '1900-01-31'
+headers:
+  Authorization: 'Bearer {{ownerToken}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Empty period has no sector rows', () => pm.response.to.have.status(200));
+      pm.test('empty array', () => pm.expect(pm.response.json()).to.eql([]));

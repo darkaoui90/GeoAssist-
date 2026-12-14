@@ -1,0 +1,5 @@
+$kind: collection
+name: GeoAssist Phase 4
+description: Client-only statistics using the complete Nador seed. Run npm run test:postman:phase4 for an isolated database and the 30/90-minute example.
+variables:
+  baseUrl: 'http://127.0.0.1:5000'

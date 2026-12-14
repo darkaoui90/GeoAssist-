@@ -37,7 +37,7 @@ const main = async () => {
         await new Promise(resolve => server.once("listening", resolve));
         const baseUrl = `http://127.0.0.1:${server.address().port}`;
         for (const name of collectionNames) {
-            if (!["phase1", "phase2", "phase3"].includes(name)) throw new Error("Unknown test collection");
+            if (!["phase1", "phase2", "phase3", "phase4"].includes(name)) throw new Error("Unknown test collection");
             const result = await run(process.env.POSTMAN_PATH || "postman", [
                 "collection", "run", path.join(__dirname, "../../postman/collections", name),
                 "--env-var", `baseUrl=${baseUrl}`, "--no-report-events", "--timeout", "60000"

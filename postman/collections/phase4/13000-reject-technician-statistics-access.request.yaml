@@ -1,0 +1,11 @@
+$kind: http-request
+name: Reject technician statistics access
+order: 13000
+method: GET
+url: '{{baseUrl}}/api/statistiques/secteurs'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject technician statistics access', () => pm.response.to.have.status(403));

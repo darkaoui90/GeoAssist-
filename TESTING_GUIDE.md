@@ -1,6 +1,6 @@
 # GeoAssist: test it one small step at a time
 
-This guide covers the existing backend foundation and Phases 1–3. You do not need to understand all the code yet. Follow the steps in order, and compare what you see with the expected result.
+This guide covers the existing backend foundation and Phases 1–4. You do not need to understand all the code yet. Follow the steps in order, and compare what you see with the expected result.
 
 We will add a new section here after each future phase you authorize. Keep the older sections: they help us check that new work did not break older work.
 
@@ -38,7 +38,7 @@ npm test
 
 `npm ci` installs the packages listed in the lock file. You normally need it only after cloning or when dependencies change.
 
-Expected: `tests 45`, `pass 45`, `fail 0`, and `skipped 0` at the end. These are 45 groups containing many checks, including the Nador dataset, earlier regressions, lifecycle unit tests and real concurrent endpoint checks.
+Expected: `tests 53`, `pass 53`, `fail 0`, and `skipped 0` at the end. These are 53 groups containing many checks, including earlier regressions, lifecycle/concurrency tests, statistics and complete seed checks.
 
 The tests start their own real MongoDB on unused ports. You do not need to start your normal backend or seed your normal database first. They use temporary data, then clean it up. Your development database is not their target.
 
@@ -119,7 +119,7 @@ npm run seed
 npm run dev
 ```
 
-In a new database the seed adds 4 demo users, 13 Nador sectors, 6 sites and 10 interventions. Leave the backend running. If you already changed a demo account's password, use that password: rerunning the seed does not reset it. It also keeps edited records and existing sector activation settings. Some new fixtures may be skipped if a sector is inactive or a technician already has an active mission.
+In a new database the seed adds 4 demo users, 13 Nador sectors, 7 sites and 13 interventions. Leave the backend running. If you already changed a demo account's password, use that password: rerunning the seed does not reset it. It also keeps edited records and existing sector activation settings. Some new fixtures may be skipped if a sector is inactive or a technician already has an active mission.
 
 Older data is not deleted or moved. If you seeded an older version before, you may still see legacy records. For this guide, choose Nador sectors with codes beginning `NDR-AREA-`. Seeded sites already have reports, so create a new site in Step 5 before testing whether its position can change.
 
@@ -357,7 +357,7 @@ Record the request, account, expected status and actual status when reporting a 
 - [ ] Location and sector freeze after reporting.
 - [ ] Site name and address remain editable.
 
-Passing these checks verifies the tested Phase 1 behavior. It does not mean the whole application is finished. Phase 2 search and Phase 3 lifecycle/notes are explained below; statistics and product screens still come later.
+Passing these checks verifies the tested Phase 1 behavior. It does not mean the whole application is finished. Phases 2–4 below cover search, lifecycle/notes and statistics. Product workflow screens still come later.
 
 ## Nador update: check the geographical preview
 
@@ -703,6 +703,150 @@ Phase 3 checklist:
 - [ ] Closure prevents late notes, including concurrent attempts.
 - [ ] Participants can still read notes/history after completion.
 - [ ] Earlier phases and the five focused unit tests pass.
+
+## Phase 4: client statistics and the complete Nador seed
+
+### A. Run the new checks automatically
+
+From a terminal inside `backend`, run:
+
+```powershell
+npm run test:postman:phase4
+```
+
+Expected: **15 requests, 20 assertions, 0 failures** and a successful exit. The command creates a temporary database, seeds the complete Nador example, finds its stored creation date and checks the statistics through real HTTP requests.
+
+For all saved endpoint demonstrations:
+
+```powershell
+npm run test:postman -- phase1 phase2 phase3 phase4
+```
+
+For all automatic backend groups, including the date-boundary and seed-preservation tests, run `npm test`.
+
+### B. Add missing demo records to your development database
+
+Make sure your configured database supports transactions, as explained earlier. From `backend`, run:
+
+```powershell
+npm run seed
+```
+
+This inserts missing demo records. It does not delete old records, reset passwords or overwrite edited names, statuses, notes or dates. The original six-site/ten-report IDs remain; Phase 4 adds one site and three reports. In a clean database you should have at least:
+
+| Kind | Fresh seed count |
+| --- | --- |
+| Clients | 2 |
+| Technicians | 2 |
+| Nador sectors | 13 |
+| Sites | 7 |
+| Interventions | 13 |
+
+The script prints actual collection totals. Older/custom records may make the numbers higher. Inactive sectors and already-busy technicians can make missing fixtures be skipped; the seed does not undo those settings.
+
+### C. Log in as client 1
+
+Use the earlier login request with `client1@geoassist.ma` and the initial demo password `Demo123456!` (or its current password if you changed it). Save the token as `client1Token` and use it as the Bearer token.
+
+Send:
+
+```text
+GET {{baseUrl}}/api/statistiques/secteurs
+```
+
+Expected: 200 and an array. This means all creation dates, because we did not supply a period. Each row represents one sector that has your reports.
+
+### D. Find the statistics example's date
+
+Send `GET {{baseUrl}}/api/secteurs`. Find `NDR-AREA-008`, whose French name is `Quartier administratif`. Save its `_id` as `statsSectorId`.
+
+Now send:
+
+```text
+GET {{baseUrl}}/api/interventions?secteur={{statsSectorId}}
+```
+
+The fresh seed has three client 1 examples there: two completed pump repairs and one open electrical check. Copy the `YYYY-MM-DD` part of one example's `createdAt` into a variable called `statsDate`.
+
+Do not assume it is always today's date minus two days. The date was chosen when the sample was first inserted, and later seed runs preserve it.
+
+### E. Request the selected period
+
+Send:
+
+```text
+GET {{baseUrl}}/api/statistiques/secteurs?startDate={{statsDate}}&endDate={{statsDate}}
+```
+
+Expected: 200. Find the `NDR-AREA-008` row. In the unchanged demo example it should have this shape:
+
+```json
+{
+  "secteur": {
+    "_id": "<your sector ID>",
+    "code": "NDR-AREA-008",
+    "label": "Quartier administratif"
+  },
+  "total": 3,
+  "completed": 2,
+  "averageResolutionMinutes": 60
+}
+```
+
+Why 60? Add the two completed durations: 30 + 90 = 120. Divide by the two completed reports: 120 / 2 = 60. The open report is counted in the total, but does not enter the average.
+
+Other sectors can appear in the response too. If you added your own reports in this sector/day or changed a sample, the totals may differ. The automatic run uses a clean temporary database for the exact expected values.
+
+### F. Check an open-only sector
+
+The fresh seed gives client 1 an active report in `NDR-AREA-010` (Aarid). In all-time statistics, its `completed` count is 0 and its `averageResolutionMinutes` is `null`, unless you have since completed it or added other reports.
+
+`null` means there is no completed duration to average. It is different from `0`, which means an actual zero-duration average. The automatic tests verify both cases.
+
+### G. Try requests that should fail
+
+| Request/change | Expected |
+| --- | --- |
+| Supply only `startDate` or only `endDate` | 400 |
+| `startDate=2026-02-30&endDate=2026-03-01` | 400: February 30 is not real |
+| A start date after the end date | 400 |
+| Use `20-11-2026` or a full timestamp instead of `YYYY-MM-DD` | 400 |
+| Repeat `startDate` or `endDate` in the URL | 400 |
+| Add a `client` or another unknown query field | 400 |
+| Use a technician token | 403 |
+| Remove the token or use an invalid token | 401 |
+
+The server always gets the client ID from authentication. You cannot ask it for another client's statistics by supplying an ID.
+
+### H. Check isolation, empty periods and date rules
+
+Use client 2's token with the same period. Client 1's statistics example must not be included. Client 2 can have their own results, so an empty array is not required in every database.
+
+Try a period with no reports, such as `startDate=1900-01-01&endDate=1900-01-31`. Expected: 200 and `[]` for the supplied seed. Sectors without matching records are omitted; the endpoint does not return 13 empty rows.
+
+Both selected calendar days are inclusive in **UTC**. For one selected day, a report at 00:00:00 is included and one at 23:59:59.999 is also included. Midnight of the following day is excluded. We filter by `createdAt`, not `closedAt`. A report created that day and completed later still contributes its full resolution time if it is now completed.
+
+The automatic tests cover these exact boundaries, valid/invalid leap days, inactive sectors and legacy completed records missing a closure date. There is no sector-deactivation API in this project, so you do not need to edit your real sector settings to exercise that check.
+
+### I. Check the complete seed safely
+
+The automated seed checks verify all 13 codes/French labels against the supplied file, all four statuses, seven sites and thirteen interventions, correct Point copies/history dates, and the 3/2/60 statistics row.
+
+They use an unassigned test technician at the Centre-ville point: a 0.1 km search finds the center report, while a 10 km search includes more distant Nador reports. The normal seeded technicians still start unavailable and have sample active missions; use the Phase 3 steps to finish a demo mission before searching with one of them.
+
+The preservation test edits the statistics site's name, disables its sector and reruns the seed inside a temporary database. It confirms existing values and timestamps did not change, and the inactive sector's existing statistics are still returned.
+
+Phase 4 checklist:
+
+- [ ] Only authenticated clients can read statistics.
+- [ ] Each client sees only their own records.
+- [ ] Periods use creation dates and validate real calendar days.
+- [ ] Two completions lasting 30/90 minutes plus one open give 3/2/60.
+- [ ] Open-only sectors give a null average; inactive sectors stay included.
+- [ ] Empty periods return an empty array.
+- [ ] The fresh seed meets all minimum counts and uses Nador Points.
+- [ ] Repeated seeds preserve existing records.
+- [ ] All earlier regression checks still pass.
 
 ## Maintaining this guide
 

@@ -40,7 +40,11 @@ Set `MONGO_URI=mongodb://127.0.0.1:27018/geoassist?replicaSet=rs0` in `backend/.
 
 ### Initial accounts and sectors
 
-Run `npm run seed` from `backend/` against a transaction-capable database. In an empty database it creates two clients, two technicians, all 13 Nador sectors, six localized sites and ten interventions across all four statuses. New demo technician positions and site positions use supplied representative points; report positions are copied from their sites. Addresses are fictitious, not verified entrances. Assigned/started/finished records are fixtures, and the Phase 3 endpoints can now process those missions normally.
+Run `npm run seed` from `backend/` against a transaction-capable database. In an empty database it creates two clients, two technicians, all 13 Nador sectors, seven localized sites and thirteen interventions across all four statuses. New demo technician positions and site positions use supplied representative points; report positions are copied from their sites. Addresses are fictitious, not verified entrances. Assigned/started/finished records are fixtures, and the Phase 3 endpoints can process those missions normally.
+
+Phase 4 preserves the original six-site/ten-intervention IDs and adds one statistics site (`107`) and three records (`211`–`213`) using the existing stable demo-ID helper. For client 1 in `NDR-AREA-008` (Quartier administratif), two reports resolve in 30 and 90 minutes and one remains open: total 3, completed 2, average 60 minutes. Their creation day is two UTC days before their first insertion; reruns preserve those dates. Existing user records in that sector can add to these totals. Missing fixtures in inactive sectors are skipped rather than reactivating or rewriting the sector.
+
+New fixtures use fictional maintenance scenarios, coherent dated histories and resolution notes. Active fixtures are recent; completed ones are older. Pending reports span Centre-ville and farther Nador representative points, so 0.1 km and 10 km searches produce different results for an eligible technician. The seed prints actual collection counts when it finishes.
 
 The seed inserts missing records only. Stable demo IDs let reruns recognize sites/interventions after edits. It preserves passwords, edited names, statuses, sector activation and timestamps; inactive sectors and occupied technicians can cause new fixtures to be skipped. Historical intervention creation/history/closure dates are consistent. Demo logins are `client1@geoassist.ma`, `client2@geoassist.ma`, `tech1@geoassist.ma`, and `tech2@geoassist.ma`, with initial password `Demo123456!`.
 
@@ -118,6 +122,20 @@ Notes accept trimmed text of 1–1000 characters; the server supplies author/dat
 
 Missing/foreign records for status and notes return 404; technician-only actions requested by a client return 403; missing/invalid authentication returns 401; malformed IDs, wrong field types and extra fields return 400. A closed participant record rejects new notes with 409. No author, technician, timestamp, history or closure field is accepted from a caller.
 
+### Phase 4 API
+
+`GET /api/statistiques/secteurs` requires a client's Bearer token. With no filters it returns all-time statistics. To select a creation-date period:
+
+```text
+GET /api/statistiques/secteurs?startDate=2026-12-01&endDate=2026-12-31
+```
+
+Dates must be real `YYYY-MM-DD` calendar dates, supplied together. Both days are inclusive in UTC: the query uses midnight at the start and excludes midnight after the end. Invalid dates (including February 30), repeated bounds, reversed/incomplete periods and unknown query fields return 400. Missing/invalid authentication returns 401; technicians receive 403. Identity always comes from authentication, never a query field.
+
+Each row contains `secteur` (`_id`, `code`, French `label`), `total`, `completed` and `averageResolutionMinutes`, sorted by sector code. Only the authenticated client's records in the 13 Nador sectors are counted. Inactive sectors remain included if they have matching reports. Empty results return `[]`; sectors with zero matching records are not added. Legacy records are preserved but outside this Nador statistics scope.
+
+The MongoDB pipeline is `$match` (client, Nador sectors, creation period), `$group` (sector totals and completed counts, with `$avg` for completed durations), `$lookup` (sector names), `$project` (response fields) and `$sort`. Completed duration is `(closedAt - createdAt) / 60000`. Open reports contribute null to `$avg`, so they do not dilute the average. Without a completed duration, the result is null; a real zero-duration completion gives zero. Legacy completed records lacking dates still count as completed but do not contribute a numeric duration. A report created in the period and completed later contributes its full resolution time.
+
 ## Checks
 
 From `frontend/`, run `npm run lint` and `npm run build`.
@@ -129,6 +147,8 @@ For saved HTTP checks, install the Postman CLI and run `npm run test:postman` fr
 For Phase 2, run `npm run test:postman:phase2`. To run both collections in one isolated environment, use `npm run test:postman -- phase1 phase2`. Backend `npm test` now includes the Phase 2 invalid-input, eligibility, mission-preservation and real indexed distance/projection checks. No external API or mocked distance calculation is used by the application.
 
 For Phase 3, run `npm run test:postman:phase3`. All saved collections can run with `npm run test:postman -- phase1 phase2 phase3`. The Phase 3 runner creates its own unassigned `lifecycle@geoassist.test` technician in its temporary database; the normal seed is unchanged. `npm test` includes five focused lifecycle unit tests (mocked model calls) and real HTTP/database tests for assignment races, duplicate transitions, concurrent notes and closure races. All test cleanup is confined to disposable test databases.
+
+For Phase 4, run `npm run test:postman:phase4`; it checks the actual seeded statistics example. Run all four collections with `npm run test:postman -- phase1 phase2 phase3 phase4`. `npm test` includes real-database checks for the 3/2/60 example, client isolation, inclusive date boundaries, inactive sectors, null/zero averages, invalid periods, seed preservation and radius filtering on the complete seed. Seed verification uses isolated databases; it does not apply the new fixtures to your configured development database automatically.
 
 See [PROGRESS.md](PROGRESS.md) for audit findings and the actual verification results.
 

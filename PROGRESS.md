@@ -242,3 +242,74 @@ References: [MongoDB atomic updates](https://www.mongodb.com/docs/manual/core/wr
 - Commit groups: atomic assignment/lifecycle/notes implementation; automated and saved HTTP checks; beginner guides and progress.
 - Verification evidence is recorded above: 45 automated groups, 58 saved HTTP requests/73 assertions, frontend lint/build, syntax and documentation checks passed. Implementation is unchanged during publication.
 - Publication excludes local environment files, dependencies, temporary databases and generated build output. No Phase 4 implementation or branch deletion is authorized or performed.
+
+## Phase 4 — client statistics and complete Nador seed (2026-12-14)
+
+### Contract before implementation
+
+- Phase 1–3 baseline rerun: all 45 existing automated groups passed before Phase 4 changes.
+- `GET /api/statistiques/secteurs`: authenticated clients only. Scope by `req.user._id` and the 13 Nador reference sectors; inactive Nador sectors with matching interventions remain included. Return 200 with an array; no matching records returns `[]`.
+- Optional `startDate` and `endDate` must be supplied together as real calendar dates in `YYYY-MM-DD`. Both calendar days are inclusive in UTC; match creation dates using `>= start midnight` and `< midnight after end`. No period means all creation dates. Missing one bound, invalid/repeated dates, reversed period or unknown query fields return 400.
+- Each row is `{ secteur: { _id, code, label }, total, completed, averageResolutionMinutes }`, ordered by sector code. Average only `terminee` records' `(closedAt - createdAt) / 60000`; non-completed records contribute null to `$avg`. No completed durations means null, not zero. Completed counts follow the status; legacy completed records lacking dates do not contribute a numeric duration.
+- Use MongoDB `$match`, `$group` with `$avg`, sector `$lookup`, `$project` and a simple deterministic `$sort`. No JavaScript counting/averaging or client identity accepted from query parameters.
+- Inspect existing seed before edits: it already supplies 4 users, 13 sectors, 6 sites and 10 interventions across all four statuses. Preserve these stable IDs/records and non-destructive reruns. Add a dedicated Nador statistics example: a seventh site and three additional reports in one sector for the same client (30-minute completion, 90-minute completion, one open), making totals 3/2/60 in a clean demo database.
+- Keep all positions from supplied Nador representative points, include nearby/distant pending reports, improve fictional descriptions and history coherence for new records, and never overwrite/deactivate/delete existing data. Explain each pipeline stage and update both beginner guides. No Phase 5, commit or push is authorized in this phase.
+
+### Completed implementation
+
+- Added `statistiqueRoutes.js`, `statistiqueController.js` and `statistiqueService.js`, mounted at `/api/statistiques`. Authentication and client-role middleware are reused; the client ID comes from the authenticated user.
+- `parsePeriodDate` strictly validates real `YYYY-MM-DD` dates. The service requires both bounds together, rejects unknown/repeated/invalid filters, uses inclusive UTC calendar days and filters `createdAt`. Without a period it returns all-time results.
+- Statistics use MongoDB `$match`, `$group` with `$sum`/`$avg`/`$cond`, sector `$lookup`, `$project` and `$sort`. Completed durations are `(closedAt - createdAt) / 60000`; open records contribute null, not zero. Inactive Nador sectors with records are included; legacy-sector data is preserved but outside this statistics scope.
+- Moved the existing Nador-sector ID lookup into `secteurService.js` and reused it from intervention/statistics services. No Phase 2/3 public contract, model, index or dependency changed.
+- Inspected the original seed before extending it. Original IDs 101–106 and 201–210 remain stable. New site 107 and reports 211–213 add the dedicated client-1 `NDR-AREA-008` example: two completions lasting 30/90 minutes and one open report. Fresh totals are 4 users, 13 sectors, 7 sites and 13 interventions, exceeding all required minima and retaining all four statuses.
+- Added private `insertDemoIntervention` to share existing safe fixture insertion/history/snapshot logic. New fixtures have fictional maintenance descriptions, coherent dates and resolution notes; active fixtures are recent and older completed fixtures remain available for demonstrations. All positions use supplied Nador representative Points.
+- Seed reruns still use insert-only behavior with preserved timestamps. Existing names, notes, statuses, passwords, inactive-sector flags and historical dates are not reset. Actual collection totals are printed. Missing fixtures in inactive sectors or conflicting active assignments can still be skipped to preserve existing business state.
+- Updated fresh-seed expectations in Phase 1 tests, added eight Phase 4 real HTTP/database groups, and saved a 15-request Phase 4 collection plus its runner command. README and both beginner guides explain each aggregation stage, period semantics, seed upgrade behavior and manual checks.
+
+### Actual verification in order
+
+| Check | Observed result |
+| --- | --- |
+| Phase 1–3 baseline `npm test` | Exit 0; all 45 existing groups passed before Phase 4 edits |
+| Task 1 `node --test tests/phase4.test.js` before seed changes | Exit 0; 7 statistics groups passed |
+| After Task 2: same command | Exit 0; all 8 statistics/seed groups passed |
+| Final backend `npm test`, including the explicit upgrade-preservation scenario | Exit 0; 53 groups passed, 0 failed/skipped; about 26.2 seconds |
+| `npm run test:postman:phase4` | Exit 0; 15 requests, 20 assertions, 0 failures |
+| Final `npm run test:postman -- phase1 phase2 phase3 phase4` | Exit 0; 73 requests, 93 assertions combined, 0 failures (9/12, 19/23, 30/38, 15/20 per phase) |
+| `postman collection lint postman/collections/phase4` | Exit 0; 15 requests scanned, 0 errors/warnings |
+| Frontend `npm run lint` and `npm run build` | Both passed; no frontend code changes |
+| Backend JavaScript syntax/whitespace; documentation examples, links and fences | Passed |
+| `git diff --check` | Passed |
+| Nador reference SHA-256 | Unchanged: `5196cd82da88b794d7ccc912b41689db29188b2b2970d4bb496974efdb1450d9` |
+
+The 53 groups comprise 47 HTTP/database groups, one geographical-reference check and five focused lifecycle unit groups with mocked model calls. All HTTP/database and Postman verification uses actual Express/MongoDB in disposable environments. The configured development database and `.env` were not seeded, reset or used as test targets.
+
+### Cases exercised
+
+- Required 30-minute + 90-minute + open example produces total 3/completed 2/average 60; another client's records cannot change the result.
+- Inclusive start/end UTC day boundaries, following-day exclusion and creation-date filtering even when closure is on another day; optional all-time period.
+- Separate sector grouping/order, inactive-sector inclusion, legacy-sector exclusion and exact public response shape.
+- Null averages for open-only data, true zero-duration averages, ignoring missing completed durations, and not counting inconsistent open-record closure metadata as completed.
+- Missing/invalid authentication, technician-role rejection, client-ID override rejection, unknown/repeated/incomplete/reversed filters, impossible dates and valid/invalid leap days.
+- Empty datasets/periods return `[]` without adding zero-filled sector rows.
+- Complete seed counts, all four statuses, source Point placement/copies, chronological histories and the seeded 3/2/60 example through HTTP.
+- Real seeded proximity demonstration: eligible Centre-ville technician gets one pending report at 0.1 km and five at 10 km, including farther Nador points.
+- Simulated upgrade from original six-site/ten-report data adds the new fixtures while preserving original edited site names and notes/dates. Another rerun preserves an edited statistics-site name, inactive sector and all existing values/timestamps; inactive statistics remain readable.
+
+### Scope and remaining work
+
+- Seed completion was verified in isolated databases. To add missing fixtures to the configured development database, run `npm run seed` there with a transaction-capable MongoDB URI; this phase did not apply that command to development data or change database deployment settings.
+- No existing data was deleted, relocated, deactivated or overwritten in the configured development database. The source GeoJSON, sector codes/names, architecture and working earlier features are preserved.
+- Product React workflow screens, their integration checks, final acceptance and defense deliverables remain. Phase 5 was not started. No commit, push or GitHub setting change was performed for Phase 4.
+- Working overall completion estimate: approximately 65% (rough range 60–70%), using the existing rubric in CODE_EXPLAINED.md; a planning estimate, not coverage or a defense grade.
+
+Suggested commit: `feat(statistics): add client sector metrics and complete Nador seed`
+
+References: [MongoDB $avg](https://www.mongodb.com/docs/manual/reference/operator/aggregation/avg/), [MongoDB date subtraction](https://www.mongodb.com/docs/manual/reference/operator/aggregation/subtract/).
+
+### Phase 4 publication authorization (2026-12-14)
+
+- After reviewing the passing test results above, the user explicitly requested pushing Phase 4 to GitHub and merging it into `main`.
+- Publication branch: `feat/phase-4-statistics-seed`; destination: `origin/main` in `darkaoui90/GeoAssist-`.
+- Changes are grouped into statistics, seed, tests and documentation commits. The tested implementation is unchanged; the publication check also passed `git diff --check`.
+- This authorization covers Phase 4 publication only. Phase 5 has not started, and the development database remains untouched.

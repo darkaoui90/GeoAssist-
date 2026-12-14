@@ -9,4 +9,4 @@
 - Boundaries and administrative status are unverified. No city-wide official boundary was supplied or fabricated.
 - Original metadata and provenance links are preserved; their presence does not imply independent verification of those sources.
 
-The backend config (used by the seed and nearby sector filtering) and frontend Leaflet preview read this one file. Keep polygons separate from the Point fields on users, sites and interventions. See the root testing and code guides for usage.
+The backend config (used by the seed, nearby search, assignment and statistics sector filtering) and frontend Leaflet preview read this one file. Keep polygons separate from the Point fields on users, sites and interventions. See the root testing and code guides for usage.

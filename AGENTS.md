@@ -7,4 +7,4 @@
 - Do not add Casablanca, Rabat or Tangier demo records. Never delete or relocate existing data without explicit permission. Seed missing records without resetting existing user edits, passwords, statuses or timestamps.
 - Keep the existing MERN architecture, simple JavaScript, DRY and Single Responsibility. Do not introduce TypeScript or unnecessary patterns.
 - Update `PROGRESS.md`, `TESTING_GUIDE.md` and `CODE_EXPLAINED.md` after each authorized phase. Explain new work simply and record only tests actually run.
-- Phases 1–3 are completed and tested; see PROGRESS.md for actual evidence. Do not start Phase 4 or another later phase without explicit authorization. Do not push automatically to GitHub.
+- Phases 1–4 are completed and tested; see PROGRESS.md for actual evidence. Do not start Phase 5 or another later phase without explicit authorization. Do not push automatically to GitHub.

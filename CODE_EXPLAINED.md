@@ -1,12 +1,12 @@
 # GeoAssist: understand the code step by step
 
-This is your beginner's guide to the existing foundation and Phases 1–3. Read it alongside the files. Each future phase you authorize should add its explanation here and its practical checks to [TESTING_GUIDE.md](TESTING_GUIDE.md).
+This is your beginner's guide to the existing foundation and Phases 1–4. Read it alongside the files. Each future phase you authorize should add its explanation here and its practical checks to [TESTING_GUIDE.md](TESTING_GUIDE.md).
 
 ## 1. What are we building?
 
 A client owns places called sites. When equipment breaks at one of those sites, the client creates an intervention: a record asking for technical help. Later, technicians will find nearby requests, take a mission and finish it.
 
-The working code currently handles accounts, sectors, sites, reporting, technician availability/position, nearby discovery, assignment, start/finish transitions, notes and history. A small Nador boundary preview is present; statistics and the client/technician product workflow screens are still to come.
+The working code currently handles accounts, sectors, sites, reporting, technician availability/position, nearby discovery, assignment, lifecycle, notes/history and client statistics. The complete fictional Nador seed supports demonstrations. A small boundary preview is present; the client/technician product workflow screens are still to come.
 
 ## 2. What does MERN mean?
 
@@ -318,23 +318,23 @@ Tests show that the cases we exercised passed. They cannot promise that every po
 
 ## 13. How far along is the whole project?
 
-After Phase 3, **about 60% of the complete project** is a reasonable working estimate, with a rough range of 55-65%. It is a planning judgment, not a measured coverage score or an official defense grade. Earlier estimates were 35% after initial Phase 1, 40% after the Nador seed/map update and 50% after Phase 2.
+After Phase 4, **about 65% of the complete project** is a reasonable working estimate, with a rough range of 60-70%. It is a planning judgment, not a measured coverage score or an official defense grade. Earlier estimates were 35% after initial Phase 1, 40% after the Nador update, 50% after Phase 2 and 60% after Phase 3.
 
 Here is the rubric used to make that estimate visible:
 
 | Area | Weight out of 100 | Estimated earned points | Evidence |
 | --- | --- | --- | --- |
-| Backend functionality | 50 | 46 | Foundations, reporting, nearby search, safe assignment, lifecycle and notes work; statistics remain |
+| Backend functionality | 50 | 50 | Requested MVP API scope implemented, including client statistics; final UI integration/acceptance still pending |
 | React product interface | 30 | 3 | Nador boundaries/labels preview works; role spaces, forms and integration remain |
-| Testing and technical documentation | 10 | 9 | Phase 1–3 checks, lifecycle unit tests and concurrency checks exist; statistics/UI still need checks/docs |
-| Defense and final deliverables | 10 | 2 | Minimum Nador demo counts verified; final acceptance and external deliverables remain unverified |
-| **Total** | **100** | **60** | **Approximate overall completion** |
+| Testing and technical documentation | 10 | 9 | Phase 1–4 checks, lifecycle units and guides exist; product UI still needs checks/docs |
+| Defense and final deliverables | 10 | 3 | Complete Nador demonstration seed and backend walkthroughs verified; final acceptance/external deliverables remain unverified |
+| **Total** | **100** | **65** | **Approximate overall completion** |
 
 External deliverables include Jira, Figma and diagrams. Their completion has not been established here; that does not prove you have not worked on them elsewhere.
 
 The Phase 1 implementation itself is complete against its current scope, with its checks passing. That is different from the whole project being complete.
 
-Still to implement or complete: statistics aggregation, React workflow screens/maps, their tests and final defense deliverables. The Nador seed supplies the minimum demo record counts, and Phase 3 adds the brief's required lifecycle unit checks. No later phase has started.
+Still to implement or complete: React workflow screens/maps, their tests, final acceptance and defense deliverables. The seed includes a reproducible statistics example, and the required lifecycle unit checks are present. No later phase has started.
 
 ## 14. Explain Phase 1 in your defense
 
@@ -359,7 +359,7 @@ The geographical reference is `data/nador-sectors.geojson`. It is a byte-for-byt
 
 `backend/config/nador.js` reads the file using Node's built-in `fs` module and exports the geography and its 13 sector codes. `backend/seed/nadorData.js` reuses that geography. Its `pointFor` helper takes `anchor_lon` and `anchor_lat` from a feature and returns a GeoJSON Point. The seed uses these supplied representative points instead of inventing positions. These are fictitious demonstration locations, not verified street addresses.
 
-The seed inserts 13 sectors with `code` and `label` taken from the file's `code` and `name_fr`. Arabic names stay in the shared file and appear on the map; we did not add polygons to the sector/site/intervention models. New users include two technician Point positions. Six sites are divided between the two clients. Ten reports demonstrate all four statuses, with matching owners, site positions and dated histories. At most one active demo mission is assigned to each technician.
+The seed inserts 13 sectors with `code` and `label` taken from the file's `code` and `name_fr`. Arabic names stay in the shared file and appear on the map; we did not add polygons to the sector/site/intervention models. New users include two technician Point positions. The original six sites and ten reports keep their stable IDs. Phase 4 adds a seventh site and three reports, for thirteen total, while preserving all four statuses. At most one active demo mission is assigned to each technician.
 
 The `insertMissing` helper uses `$setOnInsert`: insert the supplied values if the record is missing, otherwise keep it. Stable IDs identify demo sites and reports after edits. `timestamps: false` stops a seed rerun from replacing existing dates; new records receive dates explicitly. Intervention fixture insertion also uses `withSiteTransaction`, so it participates in the same site-write protection as API creation. Inactive sectors or occupied technicians can cause new fixtures to be skipped.
 
@@ -625,7 +625,7 @@ The real HTTP/database tests repeat the two assignment races 10 times each, dupl
 
 Unit tests deliberately replace model calls with small test doubles; they do not establish MongoDB concurrency behavior. The separate real-database tests establish the observed race behavior. All cleanup is in disposable databases, never your development data.
 
-The full automatic suite covers 45 groups. Saved Phase 3 Postman checks exercise 30 real requests with 38 assertions. Tests establish the cases exercised; they cannot prove every possible deployment or input. There is still no statistics endpoint or product workflow interface in this phase.
+At Phase 3 completion, the automatic suite covered 45 groups. Saved Phase 3 Postman checks exercise 30 real requests with 38 assertions. Tests establish the cases exercised; they cannot prove every possible deployment or input. Phase 4 adds statistics below; product workflow screens remain later work.
 
 ### Explain Phase 3 during the defense
 
@@ -639,6 +639,112 @@ Practise answering these questions:
 4. Why is a note's open-status check part of the update filter?
 5. How does completion free a technician without a new `busy` field?
 6. Why do unavailable assignees still get to finish an existing mission?
+
+## Phase 4: statistics and the complete seed
+
+### The feature in one sentence
+
+For the logged-in client, the server groups their Nador reports by sector and returns how many exist, how many are completed, and the average time those completed reports took.
+
+The route is `GET /api/statistiques/secteurs`. You can supply `startDate` and `endDate` together as `YYYY-MM-DD`; leaving both out requests all-time statistics. The route reuses authentication and `authorizeRoles("client")`.
+
+### Files and functions
+
+| File/function | What it does |
+| --- | --- |
+| `routes/statistiqueRoutes.js` | Defines the client-only `/secteurs` statistics route |
+| `controllers/statistiqueController.js` | Passes `req.query` and the authenticated client's ID to the service, then returns JSON |
+| `services/statistiqueService.js` / `parsePeriodDate` | Validates one real calendar date and converts it to UTC midnight |
+| Same service / `getSectorStatistics` | Validates the period, builds the authenticated/Nador filter and executes the MongoDB aggregation |
+| `services/secteurService.js` / `getNadorSectorIds` | Shared database lookup for the 13 reference sector IDs, including inactive ones |
+| `services/interventionService.js` | Reuses the moved sector-ID helper; nearby/assignment behavior is preserved |
+| `server.js` | Mounts the statistics router at `/api/statistiques` |
+| `seed/seed.js` / `insertDemoIntervention` | Shares safe fixture creation, history dates, optional notes and site snapshots across original and statistics examples |
+| `tests/phase4.test.js` | Real HTTP/database checks for statistics, period validation and seed upgrades/preservation |
+| `tests/phase1.test.js` | Updates the fresh seed expectations to seven sites/thirteen reports |
+| Postman collection, runner and package script | Save/run the Phase 4 endpoint demonstration against an isolated database |
+
+No model change or new package was needed. Counts and averages are computed by MongoDB, not by fetching every report into JavaScript.
+
+### Dates: why validation needs two checks
+
+`parsePeriodDate` first requires a string with four year digits, two month digits and two day digits. It then builds a Date at UTC midnight. A finite timestamp alone is insufficient: JavaScript can normalize an impossible day such as February 30 into March. Comparing the date's ISO calendar part with the original input catches that normalization.
+
+Both period bounds must exist together. The start must not be later than the end. Repeated date parameters become arrays and fail the string check. Unknown query fields are rejected, so a caller cannot supply a different client identity.
+
+We include the entire end day by moving the upper bound to midnight of the following day:
+
+```javascript
+match.createdAt = { $gte: start, $lt: end };
+```
+
+Here `end` has already been moved forward one UTC calendar day. `$gte` means greater than or equal; `$lt` means less than. For November 20, this includes 00:00:00 through 23:59:59.999 and excludes November 21 at midnight. This avoids guessing the last instant of a day or relying on the computer's local timezone.
+
+We filter `createdAt`, not `closedAt`. A report created inside the period and completed afterward still belongs to that period's report cohort, and its full completed duration is used. Without either period parameter, there is no creation-date condition.
+
+### Read the aggregation one stage at a time
+
+| Stage | Simple explanation |
+| --- | --- |
+| `$match` | Keep this client's records, Nador sector IDs and the selected creation period |
+| `$group` | Put records in sector buckets; count all reports and completed ones, and calculate the average |
+| `$lookup` | Attach each sector's current French name/code from the sectors collection |
+| `$project` | Return only the sector identity/name and three statistics |
+| `$sort` | Keep a predictable sector-code order |
+
+`$avg` is an accumulator inside `$group`, not a separate pipeline stage. For each completed report, it receives:
+
+```javascript
+{ $divide: [{ $subtract: ["$closedAt", "$createdAt"] }, 60000] }
+```
+
+Subtracting dates gives milliseconds. There are 60,000 milliseconds in one minute, so dividing converts the elapsed time to minutes. Open reports receive `null` from `$cond`, which means "if this condition is true, use this value; otherwise use that value."
+
+MongoDB's `$avg` ignores null/non-numeric values. If there are no numeric durations, its result is null. A real zero is numeric and remains zero. See the [MongoDB $avg reference](https://www.mongodb.com/docs/manual/reference/operator/aggregation/avg/) and [date subtraction reference](https://www.mongodb.com/docs/manual/reference/operator/aggregation/subtract/).
+
+For the required example:
+
+| Report | Completed? | Value sent to the average |
+| --- | --- | --- |
+| A | Yes | 30 minutes |
+| B | Yes | 90 minutes |
+| C | No | null, ignored |
+
+`total = 3`, `completed = 2`, and `(30 + 90) / 2 = 60`. Dividing by all three reports would incorrectly give 40. The completed count uses `$sum` with a condition that contributes 1 for `terminee` and 0 otherwise.
+
+An old completed record with no closure date still counts as completed by status, but its missing duration is not averaged. Existing inactive Nador sectors are included because the sector-ID lookup does not filter `active`. Sectors with no matching reports have no group, so an empty result is `[]`.
+
+### Why the client cannot read somebody else's statistics
+
+The service receives `req.user._id` from verified authentication. `$match` uses that ID before grouping. It does not take a client ID from the URL or body. Another client's reports in the same sector therefore cannot increase the count or change the average.
+
+The Nador filter comes from the same reference-sector helper used by discovery and assignment. Legacy sector records remain untouched in the database but are outside these Nador statistics. Sector labels come from the lookup; no private site descriptions, notes or client profiles are returned.
+
+### Completing the seed without resetting old work
+
+The inspected script already supplied four users, thirteen sectors, six sites and ten interventions. Instead of rewriting those stored records, Phase 4 keeps their IDs and adds a seventh site plus three interventions in `NDR-AREA-008`, Quartier administratif, for client 1.
+
+Two completed examples last 30 and 90 minutes; one remains pending. They are created at 08:00, 10:00 and 12:00 UTC on a day chosen two days before first insertion. Completed examples have assignment/start/closure history and resolution notes. The pending one has its creation entry and a client observation. This makes the 3/2/60 result easy to demonstrate in one sector.
+
+`insertDemoIntervention` is a small private seed helper reused by the original and new examples. It skips existing IDs, reads the stored site inside the existing site transaction, checks active-sector/busy constraints for new fixtures, builds matching dated history and uses `insertMissing` to insert only absent records. It copies the site's actual Point and owner instead of making up ownership or coordinates.
+
+`insertMissing` still uses `$setOnInsert` and disables automatic timestamp rewriting. Names, statuses, passwords, notes and dates on existing records stay unchanged. Statistics fixtures do not refresh their dates on every run. Inactive sectors and occupied technicians are preserved, so some missing fixtures can be skipped. The script prints actual collection counts rather than assuming it added everything.
+
+All site/technician positions use representative points from the unchanged Nador file. Nearby pending reports include Centre-ville; others are farther away within Nador. The fictitious maintenance descriptions, chronological histories and notes support demonstrations of discovery, assignment, lifecycle, notes, client isolation and statistics. The original polygons remain separate illustrative map data.
+
+### What we tested
+
+Seven initial statistics groups passed before the seed changes: the 3/2/60 result, isolation, period boundaries/creation-date selection, inactive sectors, null/zero handling, real leap dates and rejected invalid periods, role/authentication and empty results.
+
+The eighth group exercises the real complete seed, checks the counts/statuses/positions and statistics example, and compares 0.1 km with 10 km searches. It also simulates upgrading the earlier six-site/ten-report dataset: the new fixtures are added while original edited records and notes stay unchanged. A further rerun preserves an edited statistics-site name, inactive sector and existing timestamps.
+
+The full backend suite now has 53 groups. The standalone Phase 4 saved run has 15 requests and 20 assertions. All HTTP/database checks use real Express/MongoDB in disposable environments. They do not seed, clear or migrate your configured development database. The separate five lifecycle unit checks still use mocked model calls, as explained in Phase 3.
+
+### Explain Phase 4 during the defense
+
+> I take the client ID from authentication and filter their Nador reports by creation date. MongoDB groups them by sector, counts totals/completions, and averages only completed durations. Open reports contribute null to the average. I keep inactive sectors with historical reports, attach their names, and format the response. The seed preserves existing data and adds a same-sector 30/90-minute example plus one open report so I can verify 3/2/60.
+
+Practise explaining why `$match` comes before `$group`, why open reports do not enter the average, why `null` differs from zero, why the end bound is the following midnight, and why rerunning the seed does not reset user edits.
 
 ## Maintaining this guide
 

@@ -4,6 +4,7 @@ dist/
 dist-ssr/
 build/
 coverage/
+.data/
 
 # Local configuration and secrets
 .env

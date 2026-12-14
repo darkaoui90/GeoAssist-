@@ -1,3 +1,29 @@
+.nador-map-section {
+  padding: 28px;
+  text-align: left;
+}
+
+.nador-map-section p {
+  margin-bottom: 16px;
+}
+
+.nador-map {
+  height: 480px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.nador-sector-list {
+  padding-left: 20px;
+  font-size: 15px;
+}
+
+@media (max-width: 600px) {
+  .nador-map-section { padding: 16px; }
+  .nador-map { height: 360px; }
+}
+
 .counter {
   font-size: 16px;
   padding: 5px 10px;

@@ -1,0 +1,2 @@
+# Preserve the supplied reference bytes and checksum on every platform.
+data/nador-sectors.geojson -text

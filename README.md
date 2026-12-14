@@ -5,6 +5,13 @@ GeoAssist is a work-in-progress geolocated intervention management application.
 - `backend/`: Express and MongoDB service with user, sector, site, and intervention models.
 - `frontend/`: React application built with Vite: login, client sites/reports, Nador maps and a basic technician dashboard.
 
+## UML diagrams
+
+- [Class diagram](docs/uml/diagramme-classes.md)
+- [Use-case diagram](docs/uml/diagramme-cas-utilisation.md)
+
+These are the supplied Mermaid diagram sources, preserved as provided under `docs/uml/`, outside both application folders.
+
 ## Nador geographical reference
 
 GeoAssist operates in Nador only. `data/nador-sectors.geojson` is an unchanged copy of the supplied `Nador_GeoAssist_enriched (1).geojson`, shared by the seed and Leaflet preview. Use all 13 existing sector codes and exact French names; Arabic names and provenance remain in the file. The boundaries are illustrative and unverified, and the file contains no verified city-wide boundary.

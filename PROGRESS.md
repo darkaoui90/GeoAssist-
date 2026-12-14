@@ -384,3 +384,10 @@ Suggested commit: `feat(frontend): add authenticated client workflows and Nador 
 - Commit groups: React client workflows and Nador maps; browser tests and configuration; beginner guides and progress.
 - Verification evidence remains the 53 backend groups, 11 passing browser scenarios, frontend lint/build and documentation checks recorded above. The tested implementation is unchanged during publication, and `git diff --check` passed again.
 - This authorization covers Phase 5 publication only. Phase 6 has not started, and development data remains untouched.
+
+## Supplied UML diagrams (2026-12-14)
+
+- The user requested adding and publishing the two supplied Markdown diagram sources outside backend/frontend.
+- Copied `diagramme-classes.md` and `diagramme-cas-utilisation.md` unchanged from Downloads into root-level `docs/uml/` and linked them in README.md.
+- Verified each copied file's SHA-256 matches its source. This is a documentation-only addition; no application tests were rerun, diagram/model alignment was not audited, and no Phase 6 implementation was started.
+- Publishing this documentation commit to `origin/main` is explicitly authorized by the user's request.

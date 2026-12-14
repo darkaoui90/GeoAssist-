@@ -3,13 +3,8 @@ const Secteur = require("../models/Secteur");
 const ApiError = require("../utils/ApiError");
 const { validateId, validateText, validateFields, validateRadius } = require("../utils/validation");
 const { checkTechnicianEligibility } = require("./technicienService");
-const { nadorSectorCodes } = require("../config/nador");
+const { getNadorSectorIds } = require("./secteurService");
 const withSiteTransaction = require("./siteTransaction");
-
-const getNadorSectorIds = async () => {
-    const sectors = await Secteur.find({ code: { $in: nadorSectorCodes } }).select("_id");
-    return sectors.map(sector => sector._id);
-};
 
 const createIntervention = async (data, clientId) => {
     validateFields(data, ["title", "description", "site"]);

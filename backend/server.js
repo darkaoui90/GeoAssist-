@@ -21,6 +21,7 @@ app.use("/api/secteurs", require("./routes/secteurRoutes"));
 app.use("/api/sites", require("./routes/siteRoutes"));
 app.use("/api/interventions", require("./routes/interventionRoutes"));
 app.use("/api/techniciens", require("./routes/technicienRoutes"));
+app.use("/api/statistiques", require("./routes/statistiqueRoutes"));
 
 // Error handling middleware
 app.use((err, req, res, next) => {

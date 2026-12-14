@@ -1,0 +1,525 @@
+# GeoAssist: understand the code step by step
+
+This is your beginner's guide to the existing foundation, Phase 1 and Phase 2. Read it alongside the files. Each future phase you authorize should add its explanation here and its practical checks to [TESTING_GUIDE.md](TESTING_GUIDE.md).
+
+## 1. What are we building?
+
+A client owns places called sites. When equipment breaks at one of those sites, the client creates an intervention: a record asking for technical help. Later, technicians will find nearby requests, take a mission and finish it.
+
+The working code currently handles accounts, sectors, sites, creating/reading interventions, technician availability/position and nearby discovery. A small Nador boundary preview is present; the client and technician product workflow screens are still to come.
+
+## 2. What does MERN mean?
+
+| Part | Its job in GeoAssist |
+| --- | --- |
+| MongoDB | Stores users, sectors, sites and interventions |
+| Express | Receives HTTP requests and sends responses |
+| React | Shows a Nador map preview; product forms and role screens are still to come |
+| Node.js | Runs the backend JavaScript outside the browser |
+| Mongoose | Helps JavaScript work with MongoDB using schemas and models |
+
+The frontend is what people see and click. The backend decides what they are allowed to do and saves information. Postman lets us talk to the backend before the real screens exist.
+
+Other backend packages have small supporting jobs: `bcryptjs` handles password hashing/comparison, `jsonwebtoken` signs/verifies tokens, `dotenv` loads `.env`, `cors` allows configured cross-origin browser requests, and `nodemon` restarts the server during development. CORS is not a replacement for authentication or ownership checks.
+
+`package.json` lists dependencies and commands such as `npm test`. `package-lock.json` records exact installed dependency versions. `.env.example` shows which settings you need without containing your real secrets. `.gitignore` keeps local secrets, installed packages and generated database/build files out of Git.
+
+## 3. Follow one request through the architecture
+
+```mermaid
+flowchart LR
+    A[Postman or React] --> B[Express route]
+    B --> C[Authentication and role checks]
+    C --> D[Controller]
+    D --> E[Service: business rules]
+    E --> F[Mongoose model]
+    F --> G[(MongoDB)]
+```
+
+The answer travels back to the controller, which sends JSON to Postman or React. If an operation fails, the controller forwards the error to the central error handler.
+
+We split the work because each file should have a clear job. This is Single Responsibility. Sharing repeated validation instead of copying it everywhere is DRY: Don't Repeat Yourself.
+
+| Folder or file | Its responsibility |
+| --- | --- |
+| `backend/server.js` | Configure Express, mount routes, handle errors, and start after the database is ready |
+| `backend/config/db.js` | Connect to MongoDB |
+| `backend/routes/` | Match a method/address to middleware and a controller |
+| `backend/middlewares/` | Check authentication and allowed roles before controllers run |
+| `backend/controllers/` | Read request values, call a service and send an HTTP response |
+| `backend/services/` | Apply business rules and make database queries |
+| `backend/models/` | Describe document fields, validation, references and indexes |
+| `backend/utils/` | Small shared helpers, such as validation and API errors |
+| `backend/seed/seed.js` | Add initial demonstration accounts and sectors |
+| `backend/tests/` | Check behavior with a temporary real database |
+| `backend/scripts/test-postman.js` | Start an isolated API/database and run saved HTTP checks |
+| `postman/collections/phase1/` | Saved requests and assertions |
+| `frontend/src/App.jsx` | Nador preview above the current React starter screen |
+
+## 4. Understand the four main models
+
+A MongoDB collection is a group of similar records. Each record is called a document. Its `_id` is its identifier.
+
+### User
+
+`User.js` describes a name, normalized unique email, hashed password and role. Roles are `client` and `technicien`. Technician availability starts at `false`.
+
+The password has `select: false`. Ordinary Mongoose queries leave it out. Login deliberately asks for it with `.select("+password")` so bcrypt can compare it. Login then builds a safe response without the password.
+
+### Secteur
+
+`Secteur.js` describes a sector's unique uppercase code, label and active flag. Only active sectors may receive new sites or new reports. Existing reports stay readable when their sector becomes inactive.
+
+### Site
+
+`Site.js` describes a physical place: name, address, owning client, sector and location. The `client` field stores a User ID, and `secteur` stores a Secteur ID.
+
+### Intervention
+
+`Intervention.js` describes the breakdown: title, description, client, site, copied sector/location, technician, status, notes, history and dates.
+
+`timestamps: true` makes Mongoose add `createdAt` and `updatedAt`. A new intervention starts without a technician. The schema already contains fields for later work, but having a field does not mean its endpoint is implemented.
+
+The model also has a partial unique index on `technician` for `affectee`/`en_cours` records with an assigned technician. It prevents the same technician from having two active missions in the database. The assignment endpoint still needs its own eligibility checks in a later phase.
+
+```mermaid
+flowchart LR
+    U[Client User] -->|owns| S[Site]
+    S -->|belongs to| SE[Secteur]
+    I[Intervention] -->|references| S
+    I -->|records its author| U
+    I -->|copies its sector from the site| SE
+    I -->|can later be assigned to| T[Technician User]
+```
+
+## 5. Foundation: authentication and authorization
+
+Authentication asks: "Who are you?" Authorization asks: "Are you allowed to do this?"
+
+When you log in:
+
+1. `authRoutes.js` sends the login request to `authController.js`.
+2. The controller checks that email/password are provided as strings.
+3. `authService.js` normalizes the email and finds the account.
+4. bcrypt compares the supplied password with the stored hash.
+5. If it matches, the service signs a JWT containing `userId`, with a one-day expiry.
+6. The controller sends the token and a safe user summary.
+
+A hash is a one-way password representation. bcrypt compares passwords without recovering the original password from the hash.
+
+A JWT is a signed token. It is not encryption: do not put secrets in its payload. The signature lets the server detect changes. `JWT_SECRET` is the server's signing secret, loaded from `.env`.
+
+For a protected request, `authenticate.js` verifies the token, checks its user ID and loads the current user from MongoDB. It puts that user on `req.user`.
+
+`seed/seed.js` creates initial users with bcrypt hashes and adds Nador sectors, sites and intervention fixtures. Its `$setOnInsert` updates only insert missing records; they do not overwrite existing matching records. Updates disable automatic timestamp rewriting, so reruns also preserve existing dates. Stable fixture IDs identify a site/report even after a user edits its name/title.
+
+`authorizeRoles("client")` then allows a client through and rejects other roles. Resource ownership still needs a separate check: being a client does not make every site yours.
+
+## 6. Foundation: sites and geographical positions
+
+`siteService.js` validates a site's text, sector and position. It obtains the client ID from `req.user`, never from a client-supplied ownership field.
+
+The location uses GeoJSON:
+
+```javascript
+{
+    type: "Point",
+    coordinates: [-2.9066678, 35.211686]
+}
+```
+
+The order is **longitude, then latitude**. Longitude must be between -180 and 180; latitude between -90 and 90. The service requires exactly two finite numbers.
+
+The shared `pointSchema.js` describes this structure for the models. The intervention's `2dsphere` index supports the geographical distance search added in Phase 2. An index is a database lookup aid; adding the index alone does not implement a search endpoint.
+
+## 7. Phase 1: the files added or changed
+
+| File | What Phase 1 does there |
+| --- | --- |
+| `routes/interventionRoutes.js` | Adds POST/list/detail routes, authentication and role checks |
+| `controllers/interventionController.js` | Passes request data to services and returns JSON |
+| `services/interventionService.js` | Creates reports, scopes reads and validates filters |
+| `services/siteTransaction.js` | Shares transaction handling between reports and site edits |
+| `services/siteService.js` | Checks the site freeze rule within that transaction |
+| `utils/validation.js` | Shares ID, nonblank text and allowed-field checks |
+| `models/Intervention.js` | Adds an index on `site` to help the freeze check |
+| `controllers/authController.js` | Handles a missing request body with 400 |
+| `middlewares/authenticate.js` | Rejects malformed JWT identities with 401 |
+| `server.js` | Mounts intervention routes, safely handles malformed JSON and exports the app for tests |
+| `package.json` | Uses Node's built-in test runner and adds the Postman test command |
+| `.env.example` | Shows the JWT secret setting and replica-set URI option |
+| Root `.gitignore` | Excludes the local `.data` database folder |
+| Tests and Postman files | Exercise valid requests, rejected requests and concurrent requests |
+| `README.md` and `PROGRESS.md` | Explain setup, contract, audit findings and observed results |
+
+The sector/site code that was already present was kept. This phase extends the existing architecture using CommonJS `require` and `module.exports`; it does not introduce TypeScript or a new framework.
+
+## 8. Phase 1: trace a report from start to finish
+
+Suppose client 1 sends:
+
+```json
+{
+  "title": "Broken pump",
+  "description": "Water is leaking.",
+  "site": "an-actual-site-id"
+}
+```
+
+The ID above is explanatory: a real request needs a valid ID returned by the API.
+
+### The route is the entrance
+
+In `interventionRoutes.js`:
+
+```javascript
+router.post("/", authorizeRoles("client"), controller.createIntervention);
+```
+
+`server.js` mounts this router at `/api/interventions`, so `/` here means `POST /api/interventions`. Authentication already runs through `router.use(...)` before this handler.
+
+### The controller passes the right information
+
+```javascript
+const intervention = await interventionService.createIntervention(req.body, req.user._id);
+res.status(201).json(intervention);
+```
+
+`req.body` contains the JSON sent by the caller. `req.user._id` comes from verified authentication. The controller does not ask the caller who the client is.
+
+`async` means a function can wait for asynchronous work. `await` waits for a database result before continuing. `try/catch` lets the controller forward failures with `next(error)`.
+
+### The service applies the rules
+
+`createIntervention` does the following:
+
+1. Allows only `title`, `description` and `site` fields.
+2. Requires nonblank title/description strings and a valid site ID.
+3. Starts the shared site transaction.
+4. Checks that the site exists and belongs to the authenticated client.
+5. Checks that its sector exists and is active.
+6. Copies the site's sector and geographical coordinates.
+7. Saves the new intervention with `a_prendre_en_charge` and its initial history entry.
+
+The client cannot choose their own status or position by adding extra fields: validation rejects those fields.
+
+This line creates a new array containing the site's coordinate values:
+
+```javascript
+coordinates: [...site.location.coordinates]
+```
+
+The `...` is the spread operator. The report stores its own position snapshot. It also keeps a reference to the site so we can display the site's current name/address.
+
+History records the starting status, actor and date. The date comes from the history schema's `Date.now` default. The intervention's creation date comes from Mongoose timestamps. Status and initial history are inserted in the same document write.
+
+## 9. Phase 1: why transactions are necessary
+
+Imagine these requests arrive together:
+
+- A client reports a breakdown at position A.
+- Another browser tab changes the site to position B.
+
+Checking "does a report exist?" and saving afterward leaves a gap. Both requests might pass their checks before either saves.
+
+`siteTransaction.js` makes both operations write the same site first:
+
+```javascript
+{ $inc: { __v: 1 } }
+```
+
+`$inc` means increase a number by one. `__v` is Mongoose's version field. Here, we explicitly use a version increment as a shared database write; `__v` alone does not automatically make every operation safe.
+
+Because both transactions write that site, MongoDB detects a conflict if they overlap. The transaction helper can retry retryable conflicts using current committed data. We do not start parallel operations inside one transaction.
+
+The code passes `session` to each database operation in the callback. A session ties those operations to the same transaction. If a check fails, the version increment and other writes are rolled back.
+
+There are two valid orders:
+
+| First successful operation | Result |
+| --- | --- |
+| Site edit | The report reads and copies the new position/sector |
+| Report | The edit sees an intervention and refuses a real position/sector change with 409 |
+
+The check uses `Intervention.exists({ site: siteId }).session(session)`. This asks whether at least one intervention refers to the site. It also works for interventions that existed before this phase; no new lock flag needs backfilling.
+
+MongoDB transactions need a replica set or sharded deployment. A local one-member replica set is enough for development. It supports transactions but does not provide extra backup copies. Atlas also supports transactions. A standalone server returns the clear 503 configuration error tested in this phase.
+
+The server still allows changing a reported site's name/address and resubmitting its unchanged sector/coordinates. The freeze applies to actual sector/location changes.
+
+## 10. Phase 1: who can read which interventions?
+
+The service builds an access filter first:
+
+```javascript
+if (user.role === "client") return { client: user._id };
+if (user.role === "technicien") return { technician: user._id };
+```
+
+`Intervention.find(filter)` then asks MongoDB for only the records allowed by that filter. This also applies when the user adds status/sector filters.
+
+For details, the query combines the requested ID with the participant condition:
+
+```javascript
+Intervention.findOne({ _id: id, ...accessFilter(user) })
+```
+
+That means "find this ID AND make sure this user is a participant." If it finds nothing, the response is 404. An unassigned technician cannot inspect the full details of an open report in this phase.
+
+The service uses `.populate("site", "name address")` and a similar sector population. `populate` looks up the referenced record and includes selected information. It does not copy the whole User record or expose a password.
+
+The list sorts by `createdAt: -1`, which means newest first. `_id: -1` supplies an extra ordering rule for equal creation timestamps.
+
+## 11. Phase 1: validation and errors
+
+`validation.js` shares three small helpers:
+
+- `validateId`: accepts a MongoDB ObjectId or its valid hexadecimal string form.
+- `validateText`: requires a string with something other than whitespace.
+- `validateFields`: requires a nonempty object containing only allowed keys.
+
+Services separately require the fields needed for that operation. An allowlist alone does not make every allowed field required.
+
+`ApiError` is an Error with an HTTP status attached:
+
+```javascript
+throw new ApiError(403, "Access forbidden");
+```
+
+The central handler in `server.js` turns it into a response such as:
+
+```json
+{ "message": "Access forbidden" }
+```
+
+Malformed JSON and Mongoose validation errors get 400. Duplicate-key conflicts get 409. Unexpected errors are logged on the backend, while the caller receives a generic 500 response.
+
+## 12. How the tests prove the rules
+
+`tests/phase1.test.js` uses Node's built-in test runner. `tests/helpers/mongo.js` starts a real temporary MongoDB replica set, and the tests send actual HTTP requests to Express.
+
+They run the real seed twice, log in, send valid and invalid requests, switch accounts, test filters, verify snapshots/history and check concurrent requests. Another test starts a standalone MongoDB to verify the 503 response and absence of partial changes.
+
+Assignment is inserted directly as test data to check technician access. That is a fixture: it prepares a situation for a test. It is not an implemented assignment endpoint.
+
+`scripts/test-postman.js` performs a separate saved HTTP run against another temporary database/API. The saved requests include assertions for expected results.
+
+In `server.js`, this condition keeps startup separate from importing the app:
+
+```javascript
+if (require.main === module) {
+    startServer();
+}
+```
+
+Running `node server.js` starts the normal server. Importing it in a test returns the Express app so the test can choose a temporary port and database.
+
+Tests show that the cases we exercised passed. They cannot promise that every possible input, deployment or future feature works. Frontend lint/build success checks the starter application and Nador map component, not a finished client/technician user journey.
+
+## 13. How far along is the whole project?
+
+After Phase 2, **about 50% of the complete project** is a reasonable working estimate, with a rough range of 45-55%. It is a planning judgment, not a measured coverage score or an official defense grade. Earlier estimates were 35% after initial Phase 1 and 40% after the Nador seed/map update.
+
+Here is the rubric used to make that estimate visible:
+
+| Area | Weight out of 100 | Estimated earned points | Evidence |
+| --- | --- | --- | --- |
+| Backend functionality | 50 | 37 | Foundations, reporting, availability, position and nearby aggregation work; assignment/lifecycle, note creation and statistics remain |
+| React product interface | 30 | 3 | Nador boundaries/labels preview works; role spaces, forms and integration remain |
+| Testing and technical documentation | 10 | 8 | Phase 1/2 checks, real Nador distance/projection tests and guides exist; later features still need checks/docs |
+| Defense and final deliverables | 10 | 2 | Minimum Nador demo counts verified; final acceptance and external deliverables remain unverified |
+| **Total** | **100** | **50** | **Approximate overall completion** |
+
+External deliverables include Jira, Figma and diagrams. Their completion has not been established here; that does not prove you have not worked on them elsewhere.
+
+The Phase 1 implementation itself is complete against its current scope, with its checks passing. That is different from the whole project being complete.
+
+Still to implement or complete: safe assignment, start/finish transitions, note creation, statistics aggregation, React workflow screens/maps, remaining required lifecycle unit tests and final defense deliverables. The Nador seed supplies the minimum demo record counts. These fixtures do not implement later endpoints.
+
+## 14. Explain Phase 1 in your defense
+
+Try explaining this in your own words:
+
+> A client logs in and reports a breakdown on a site they own. The server takes the client's ID from the token, checks that the site's sector is active, and copies the site's position and sector into the report. It saves the initial status and history together. Queries restrict access to the author or assigned technician. Site edits and report creation use a shared transaction so simultaneous requests cannot break the location freeze rule.
+
+Questions to practise:
+
+1. Why should the server use `req.user._id` instead of a client ID sent in the body?
+2. What is the difference between checking a role and checking ownership?
+3. Why copy a site's coordinates into its intervention?
+4. Why is checking for interventions before a normal save insufficient under concurrency?
+5. Why does an unassigned technician get 404 for full details?
+6. Which functionality is still missing, even though its model fields already exist?
+
+If you can answer these, you understand the main decisions in this phase.
+
+## Nador update: one source for the seed and maps
+
+The geographical reference is `data/nador-sectors.geojson`. It is a byte-for-byte copy of the user's file, including its 13 codes, French/Arabic names, polygon coordinates, notes and sources. The copy's SHA-256 hash is `5196cd82da88b794d7ccc912b41689db29188b2b2970d4bb496974efdb1450d9`.
+
+`backend/config/nador.js` reads the file using Node's built-in `fs` module and exports the geography and its 13 sector codes. `backend/seed/nadorData.js` reuses that geography. Its `pointFor` helper takes `anchor_lon` and `anchor_lat` from a feature and returns a GeoJSON Point. The seed uses these supplied representative points instead of inventing positions. These are fictitious demonstration locations, not verified street addresses.
+
+The seed inserts 13 sectors with `code` and `label` taken from the file's `code` and `name_fr`. Arabic names stay in the shared file and appear on the map; we did not add polygons to the sector/site/intervention models. New users include two technician Point positions. Six sites are divided between the two clients. Ten reports demonstrate all four statuses, with matching owners, site positions and dated histories. At most one active demo mission is assigned to each technician.
+
+The `insertMissing` helper uses `$setOnInsert`: insert the supplied values if the record is missing, otherwise keep it. Stable IDs identify demo sites and reports after edits. `timestamps: false` stops a seed rerun from replacing existing dates; new records receive dates explicitly. Intervention fixture insertion also uses `withSiteTransaction`, so it participates in the same site-write protection as API creation. Inactive sectors or occupied technicians can cause new fixtures to be skipped.
+
+Nothing in this seed deletes or moves old records. An older database can still contain legacy sectors in API results. Selecting Nador codes and cleaning/migrating older data are separate tasks; removal needs the user's permission. This update changes the new demo dataset, not existing ownership, locations or historical reports.
+
+`frontend/src/components/NadorMap.jsx` imports the exact same GeoJSON as text with Vite's `?raw` option, then parses it. `MapContainer` initializes the map on the Centre-ville point, `TileLayer` supplies the OpenStreetMap basemap, and each `GeoJSON` component draws one polygon. A `Tooltip` shows its existing French/Arabic names and code. Rendering names as React text avoids treating file properties as HTML. Leaflet's stylesheet and a fixed map height make the map render correctly.
+
+Notice the two coordinate conventions:
+
+```javascript
+// Stored GeoJSON point:
+coordinates: [anchor_lon, anchor_lat]
+
+// Leaflet's center prop:
+center: [anchor_lat, anchor_lon]
+```
+
+The original polygon coordinate order is passed to the GeoJSON layer unchanged. Do not reverse polygon arrays manually: the GeoJSON layer understands them already.
+
+The file explicitly says its boundaries are unverified and contains no city-wide boundary. Therefore the map labels them illustrative; these polygons are not presented as an official legal boundary or used as a new hard API geofence. The existing Point validation still checks valid geographic numbers and ordering. The extra ray-casting test checks that demo anchors lie inside the supplied polygons; it does not verify the polygons against the real world.
+
+The preview itself adds no technician workflow controls. Phase 2 adds position/availability/search APIs below; assignment actions and product screens remain later-phase work. `AGENTS.md` records the Nador-only rule for future development sessions.
+
+Component reference: [React Leaflet v5 components](https://react-leaflet.js.org/docs/api-components/).
+
+## Phase 2: understand the three new endpoints
+
+### Three geographical words without the jargon
+
+**GeoJSON Point** is a map pin written as data. `type: "Point"` says it is one position, and `coordinates: [longitude, latitude]` gives its location. For Nador Centre-ville we use `[-2.9273164, 35.1778755]` from the supplied file. Sector polygons are outlines, not pins; they stay separate.
+
+**2dsphere** is MongoDB's geographical lookup index. Think of it as a map-aware index that helps find positions on a round Earth. Our existing index is on `Intervention.location`. It does not contain technician positions: we pass the technician's saved point as the search center.
+
+**$geoNear** is the database instruction that says: "start at this pin, find matching records within this distance, calculate their distances, and return the nearest first." It must be the first stage of this aggregation and needs a geospatial index. These are straight-line distances, not driving directions. See the [MongoDB $geoNear reference](https://www.mongodb.com/docs/manual/reference/operator/aggregation/geonear/).
+
+### What was added or changed?
+
+| File | Responsibility in Phase 2 |
+| --- | --- |
+| `routes/technicienRoutes.js` | Protect both PATCH routes with authentication and the technician role |
+| `controllers/technicienController.js` | Read request data/current user, call the matching service, return JSON or forward an error |
+| `services/technicienService.js` | Validate and update the logged-in technician's availability or position |
+| `utils/validation.js` | Now also owns the existing strict GeoJSON validation |
+| `services/siteService.js` | Imports that validator instead of keeping a duplicate function |
+| `services/interventionService.js` | Adds eligibility checks and the nearby aggregation |
+| `controllers/interventionController.js` | Adds the nearby request handler |
+| `routes/interventionRoutes.js` | Registers technician-only `/proches` before `/:id` |
+| `server.js` | Mounts the technician router at `/api/techniciens` |
+| `config/nador.js` | Reads the shared reference once and supplies its 13 sector codes |
+| `seed/nadorData.js` | Reuses the shared config; source geometries, seed positions and IDs are unchanged |
+| `tests/phase2.test.js` | Tests the endpoints with real HTTP and temporary real MongoDB |
+| `scripts/test-postman.js` | Can run either collection or both; creates an unassigned test account only for Phase 2 runs |
+| `package.json` | Adds `npm run test:postman:phase2` |
+| `postman/collections/phase2/` | Saved requests and assertions for demonstration/regression |
+
+No schema, database migration or new dependency was needed. No frontend workflow was added in this phase.
+
+### Function 1: updateAvailability
+
+The body must contain only `available`, and its value must be a boolean:
+
+```javascript
+typeof data.available === "boolean"
+```
+
+This is why `false` is accepted but `"false"`, `0` and `null` are rejected. Checking `if (!data.available)` would be wrong here: it would reject the valid value false.
+
+The service updates only this field:
+
+```javascript
+{ $set: { available: data.available } }
+```
+
+`$set` means "replace the named field with this value." The query uses the ID from `req.user._id` and also matches role `technicien`. The body cannot choose another user or change their role. `returnDocument: "after"` gives us the updated record; `runValidators: true` also applies model validation.
+
+There is no Intervention update in this function. That is how changing availability leaves an existing mission alone. Being available and being free of active missions are separate checks; turning availability on while busy does not make the technician eligible to search.
+
+### Function 2: updatePosition
+
+The accepted body is `{ location: { type: "Point", coordinates: [...] } }`. `validateLocation` requires exactly two finite numbers, correct longitude/latitude ranges and type Point. We moved the existing site validator into `utils/validation.js`, so both features use the same rules.
+
+The point and server date are set in one database operation:
+
+```javascript
+{ $set: {
+    location: { type: "Point", coordinates: [...data.location.coordinates] },
+    positionUpdatedAt: new Date()
+} }
+```
+
+A single-document update is atomic: readers cannot see just half of these field changes. We do not need a multi-document transaction for this update. The input date is not trusted; the server makes its own date. Extra top-level fields such as `positionUpdatedAt`, `available` or `userId` are refused.
+
+Availability and existing interventions are untouched. A technician can update their position while unavailable or assigned; the eligibility conditions apply when they search.
+
+Validation can enforce the coordinate order expected by the code, but it cannot recognize every accidentally swapped pair when both numbers are within legal ranges. Use the supplied Nador examples and the right order. The unverified polygons are still not used as an official hard geofence.
+
+### Function 3: getNearbyInterventions
+
+The function receives the radius text and the authenticated user. Authentication loads the user from MongoDB on each request; availability/position are not stale values copied into a login token.
+
+It performs these checks in order:
+
+1. Radius is one plain decimal string, converted to a finite number between 0.1 and 50 km. Invalid radius gives 400.
+2. The technician is available. Otherwise 409.
+3. There is a saved valid position. Missing position gives 409.
+4. `Intervention.exists` checks whether this technician has an `affectee` or `en_cours` mission. If yes, 409.
+5. It gets the IDs of sectors matching the exact 13 codes from the Nador file.
+6. It runs the aggregation described below.
+
+The decimal check is a small regular expression: `^` and `$` require the entire string to match, `\d+` means one or more digits, and `(\.\d+)?` allows a decimal point followed by digits. It rejects repeated query values, blanks, scientific notation and hexadecimal. `Number(radius)` then converts valid text such as `"10"` into the number 10.
+
+### Read the aggregation as a short set of instructions
+
+| Stage | Simple explanation |
+| --- | --- |
+| `$geoNear` | Start at the saved technician point; filter pending, unassigned Nador reports and calculate nearest-first distances |
+| `$limit: 5` | Keep at most five results, before doing name lookups |
+| Site `$lookup` | Find the referenced site so we can display its name |
+| Sector `$lookup` | Find the sector code and French label |
+| `$project` | Build only the permitted response fields and convert distance to km |
+
+The important search options are:
+
+```javascript
+key: "location",
+distanceField: "distanceMeters",
+maxDistance: radiusKm * 1000,
+spherical: true
+```
+
+`key` selects the field with the existing `2dsphere` index. `distanceField` names the calculated distance. The request uses kilometers, while MongoDB's GeoJSON distance limit uses meters, so `10 * 1000` becomes 10,000 meters. `spherical: true` uses spherical geometry.
+
+The `query` inside `$geoNear` filters `status: "a_prendre_en_charge"`, `technician: null` and membership in the 13 Nador sectors. It does not filter sector activation: an existing request remains treatable if that sector is later disabled. Legacy records are preserved but do not enter Nador discovery.
+
+`$geoNear` already gives nearest-first order, so we do not sort again in JavaScript. `$arrayElemAt` takes the first joined record's value because lookup results are arrays. The site name becomes null if a legacy record's referenced site is missing. `$divide: ["$distanceMeters", 1000]` converts output meters into kilometers.
+
+### Limited discovery does not mean full access
+
+Nearby results contain only `_id`, `title`, `siteName`, `secteur` (ID/code/label) and `distanceKm`. The output excludes descriptions, client identity, addresses, exact coordinates, notes and history.
+
+The existing full-detail query still requires the author or assigned technician. Discovering a pending request does not assign it to you; requesting its full details as an unassigned technician still returns 404.
+
+`/proches` must appear before `/:id`, or Express would read the word `proches` as an intervention ID and call the wrong handler. The technician-only middleware is applied before the nearby controller.
+
+### What the tests establish
+
+We tested availability before implementing position, and position before implementing nearby search. The nine Phase 2 groups cover valid updates, strict booleans/GeoJSON, caller identity/roles, dates, mission preservation, invalid radius values, unavailable technicians, missing positions, both active mission statuses, and real indexed search.
+
+The distance test creates reports at the 13 supplied Nador representative points in reverse distance order. A separate spherical formula computes expected distances; it is only a test helper, not application search code. Comparing independent expected results for 0.1, 0.5, 1, 2, 10 and 50 km helps catch unit errors, filtering errors and incorrect ordering. A small tolerance accounts for slightly different Earth-radius constants.
+
+The tests inspect every response's keys to detect private-field leaks. They also check inactive-sector behavior, completed missions, empty results and full-detail protection. Postman runs actual requests against a second isolated database/API with an unassigned test technician, leaving the seed's busy missions intact.
+
+Search is a read at a moment in time. Another request can change availability or claim an intervention after the results are returned. The future assignment endpoint must recheck the rules and handle concurrent claims; Phase 2 does not reserve anything or implement Phase 3.
+
+### Explain Phase 2 during the defense
+
+> I save a technician's availability as a real boolean and their position as a GeoJSON Point with a server date in the same update. Only authenticated technicians can use these routes. Before nearby search, I check availability, position and active missions. MongoDB's $geoNear uses the existing 2dsphere index to return pending Nador reports by distance. I convert kilometers to meters for the query, keep the nearest five, then return only limited discovery information with distances in kilometers.
+
+Practise answering: why must `$geoNear` come first, why multiply/divide by 1000, why is availability different from having no active mission, why is one `$set` enough for point/date, and why must assignment recheck eligibility later?
+
+## Maintaining this guide
+
+For every later authorized phase, append: the feature's purpose, the files changed, a request walkthrough, important code explained simply, permissions/business rules, tests actually run and remaining limitations. Refresh the progress estimate using the same rubric and keep the testing guide in sync.

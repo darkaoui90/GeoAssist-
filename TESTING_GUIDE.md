@@ -1,0 +1,519 @@
+# GeoAssist: test it one small step at a time
+
+This guide covers the existing backend foundation, Phase 1 and Phase 2. You do not need to understand all the code yet. Follow the steps in order, and compare what you see with the expected result.
+
+We will add a new section here after each future phase you authorize. Keep the older sections: they help us check that new work did not break older work.
+
+## 1. What are we testing?
+
+An endpoint is an address where the backend accepts a request. Think of it as asking a question or handing in a form.
+
+- `GET` asks to see something.
+- `POST` asks to create something or log in.
+- `PATCH` asks to change part of something.
+- The response contains a number called the HTTP status and usually JSON, which is structured text.
+
+| Status | Simple meaning |
+| --- | --- |
+| 200 | Your request worked |
+| 201 | Something was created |
+| 400 | Some input is wrong or missing |
+| 401 | You need a valid login token |
+| 403 | Your account cannot do this |
+| 404 | This record is missing or hidden from you |
+| 409 | Your change conflicts with a business rule |
+| 503 | The database setup does not support this operation |
+
+A rejected request can be a successful test. If someone tries to read another client's report, seeing 404 is the correct result.
+
+## 2. First, run the automatic checks
+
+Open PowerShell in your project folder. Run:
+
+```powershell
+cd C:\Users\LENOVO\Desktop\Geoassist\backend
+npm ci
+npm test
+```
+
+`npm ci` installs the packages listed in the lock file. You normally need it only after cloning or when dependencies change.
+
+Expected: `tests 23`, `pass 23`, `fail 0`, and `skipped 0` at the end. These are 23 groups containing many checks, including the Nador dataset, safe seed reruns and Phase 2 technician/search checks.
+
+The tests start their own real MongoDB on unused ports. You do not need to start your normal backend or seed your normal database first. They use temporary data, then clean it up. Your development database is not their target.
+
+If the test says it cannot find `mongod`, locate your MongoDB server executable. On this computer, you can use:
+
+```powershell
+$env:MONGOD_PATH = 'C:\Program Files\MongoDB\Server\8.2\bin\mongod.exe'
+npm test
+```
+
+Use the path that exists on your own computer if it differs.
+
+For another set of saved endpoint checks, with the Postman CLI installed:
+
+```powershell
+npm run test:postman
+```
+
+Expected: 9 requests, 12 assertions, 0 failures, and the command finishes successfully. An assertion is one thing the test checks. This command also starts its own temporary database and API. You do not need to log into Postman for this local run; its signed-out notice alone is not a test failure.
+
+For the frontend scaffold:
+
+```powershell
+cd C:\Users\LENOVO\Desktop\Geoassist\frontend
+npm ci
+npm run lint
+npm run build
+```
+
+Expected: no lint errors and a successful build. This checks the existing React scaffold. The GeoAssist screens are not built yet.
+
+## 3. Prepare for testing requests yourself
+
+Use the Postman desktop app to send requests manually. This is separate from the automatic command above.
+
+You need a running backend and a database that supports transactions. A transaction means related database actions succeed together or are undone together. Atlas supports this; a local standalone MongoDB does not.
+
+If you already use Atlas or a working replica set, configure its URI in `backend/.env` and continue to Step 4.
+
+For a separate local database, open a terminal at the project root and run:
+
+```powershell
+New-Item -ItemType Directory -Force .data/rs0
+mongod --dbpath .data/rs0 --replSet rs0 --port 27018 --bind_ip 127.0.0.1
+```
+
+Leave that terminal open. This starts a separate database on port 27018. It does not copy data from your older database.
+
+Open another terminal. With MongoDB Shell installed, run:
+
+```powershell
+mongosh "mongodb://127.0.0.1:27018/?directConnection=true"
+```
+
+Inside the MongoDB shell, paste this once:
+
+```javascript
+rs.initiate({
+  _id: "rs0",
+  members: [{ _id: 0, host: "127.0.0.1:27018" }]
+})
+```
+
+Wait for the replica set to have a primary. You can check with `db.hello().isWritablePrimary`: it should return `true`. If this database was already initialized, you do not need to initialize it again.
+
+In `backend/.env`, configure:
+
+```dotenv
+PORT=5000
+MONGO_URI=mongodb://127.0.0.1:27018/geoassist?replicaSet=rs0
+JWT_SECRET=replace-this-example-with-your-own-long-random-value
+```
+
+Now open a terminal in `backend`:
+
+```powershell
+npm run seed
+npm run dev
+```
+
+In a new database the seed adds 4 demo users, 13 Nador sectors, 6 sites and 10 interventions. Leave the backend running. If you already changed a demo account's password, use that password: rerunning the seed does not reset it. It also keeps edited records and existing sector activation settings. Some new fixtures may be skipped if a sector is inactive or a technician already has an active mission.
+
+Older data is not deleted or moved. If you seeded an older version before, you may still see legacy records. For this guide, choose Nador sectors with codes beginning `NDR-AREA-`. Seeded sites already have reports, so create a new site in Step 5 before testing whether its position can change.
+
+## 4. Set up your Postman notebook
+
+Create a collection called `GeoAssist manual tests`. Add these collection variables, initially empty except for `baseUrl`:
+
+| Variable | Value to put there |
+| --- | --- |
+| `baseUrl` | `http://localhost:5000` |
+| `client1Token` | Token returned when client 1 logs in |
+| `client2Token` | Token returned when client 2 logs in |
+| `tech1Token` | Token returned when technician 1 logs in |
+| `secteurId` | An active sector's `_id` |
+| `otherSecteurId` | A different active sector's `_id` |
+| `siteId` | The site you create below |
+| `interventionId` | The intervention you create below |
+
+`{{siteId}}` means "use the value saved in the siteId variable." Copy the actual ID into the variable without quotation marks. IDs come from your responses; do not make them up.
+
+For every request with a JSON body, choose Body -> raw -> JSON in Postman. For protected requests, choose Authorization -> Bearer Token and enter the token variable shown below. Postman adds the `Authorization: Bearer ...` header for you.
+
+Keep the three tokens in different variables. This prevents accidentally testing two accounts with the same token.
+
+## 5. Check the existing foundation
+
+### A. Is the API awake?
+
+Send `GET {{baseUrl}}/api/health`, with no token.
+
+Expected: 200 and `"message": "GeoAssist API is running"`.
+
+### B. Log in as client 1
+
+Send `POST {{baseUrl}}/api/auth/login`, with no token and this body:
+
+```json
+{
+  "email": "client1@geoassist.ma",
+  "password": "Demo123456!"
+}
+```
+
+Expected: 200, a `token`, and a `user` with role `client`. Save `token` as `client1Token`. The password should not appear in the response.
+
+Send the same request with a wrong password. Expected: 401. Send it with `{}` as the body. Expected: 400.
+
+Repeat the valid login for `client2@geoassist.ma` and `tech1@geoassist.ma`, using the same initial demo password. Save their tokens as `client2Token` and `tech1Token`.
+
+### C. Check your identity
+
+Send `GET {{baseUrl}}/api/auth/me`, using `{{client1Token}}`.
+
+Expected: 200, client 1's email, and no password. Remove authorization and resend: expected 401. Restore client 1's authorization afterward.
+
+### D. Choose a sector
+
+Send `GET {{baseUrl}}/api/secteurs?active=true`, using `{{client1Token}}`.
+
+Expected: 200 and an array of active sectors. Use `NDR-AREA-001` (Atalayoun) for `secteurId`, and a different active Nador sector for `otherSecteurId`. In a fresh database all 13 are present. This guide's example coordinates come from the supplied Atalayoun representative point.
+
+Try `GET {{baseUrl}}/api/secteurs?active=banana`. Expected: 400.
+
+### E. Create your site
+
+Send `POST {{baseUrl}}/api/sites`, using `{{client1Token}}`:
+
+```json
+{
+  "name": "My test shop",
+  "address": "Nador",
+  "secteur": "{{secteurId}}",
+  "location": {
+    "type": "Point",
+    "coordinates": [-2.9066678, 35.211686]
+  }
+}
+```
+
+Expected: 201. Save `_id` as `siteId`. Notice the server filled in `client` without you sending it.
+
+Send `GET {{baseUrl}}/api/sites` with client 1's token: your site appears. Repeat with client 2's token: client 1's site must not appear. Client 2 may have other sites from earlier tests.
+
+Before creating an intervention, try changing this site's location with `PATCH {{baseUrl}}/api/sites/{{siteId}}`, using client 1's token:
+
+```json
+{
+  "location": {
+    "type": "Point",
+    "coordinates": [-2.9066, 35.2117]
+  }
+}
+```
+
+Expected: 200. Remember this new position; the intervention will copy it.
+
+## 6. Phase 1: report a breakdown
+
+Send `POST {{baseUrl}}/api/interventions`, using `{{client1Token}}`:
+
+```json
+{
+  "title": "Broken pump",
+  "description": "Water is leaking near the entrance.",
+  "site": "{{siteId}}"
+}
+```
+
+Expected: 201. Save `_id` as `interventionId`. Check the response:
+
+- `client` belongs to client 1.
+- `site` equals your `siteId`.
+- `secteur` equals your site's sector.
+- `location.coordinates` is `[-2.9066, 35.2117]`, the site's latest saved position.
+- `status` is `a_prendre_en_charge`.
+- `technician` is `null` because nobody is assigned yet.
+- `createdAt` contains a date.
+- `history` contains one entry with that status, client 1's ID as `actor`, and a date.
+
+### Try requests that should be refused
+
+Use the same POST address and change one thing at a time. Restore the valid body between checks.
+
+| Change | Token | Expected |
+| --- | --- | --- |
+| Remove `title` | Client 1 | 400 |
+| Make `description` just spaces | Client 1 | 400 |
+| Replace the site ID with `hello` | Client 1 | 400 |
+| Add `"status": "terminee"` | Client 1 | 400 |
+| Add `"client": "someone-else"` | Client 1 | 400 |
+| Send the valid body for client 1's site | Client 2 | 403 |
+| Send the valid body | Technician 1 | 403 |
+| Send the valid body without authorization | None | 401 |
+
+The backend tests also cover nonexistent sites and inactive sectors. There is no sector-deactivation endpoint in this phase; you do not need to edit database records to complete this guide.
+
+## 7. Phase 1: list and filter your reports
+
+Use `{{client1Token}}` for these GET requests:
+
+```text
+{{baseUrl}}/api/interventions
+{{baseUrl}}/api/interventions?status=a_prendre_en_charge
+{{baseUrl}}/api/interventions?secteur={{secteurId}}
+{{baseUrl}}/api/interventions?status=a_prendre_en_charge&secteur={{secteurId}}
+```
+
+Expected: 200 and an array. Your new report should appear in each result. In the last request, every result must match both the status AND the sector. Older reports may also match.
+
+Try `?status=banana`: expected 400. Try `?secteur=hello`: expected 400.
+
+Repeat the unfiltered GET with client 2's token. Expected: 200, but client 1's report is absent.
+
+Repeat with technician 1's token. Expected: only their assigned interventions. The Nador seed supplies example assignments, so this may contain demo missions. Your new unassigned report must not appear. Assignment is not implemented as an endpoint yet; seed assignments are fixtures for demonstration and testing.
+
+## 8. Phase 1: protect the details
+
+Send `GET {{baseUrl}}/api/interventions/{{interventionId}}`:
+
+| Authorization | Expected |
+| --- | --- |
+| Client 1 token | 200, with site information, sector, notes and history |
+| Client 2 token | 404 |
+| Technician 1 token, not assigned | 404 |
+| No token | 401 |
+
+404 deliberately hides another person's report. The API does not tell strangers that the record exists.
+
+With client 1's token, try `GET {{baseUrl}}/api/interventions/hello`: expected 400 because `hello` is not a valid MongoDB ID.
+
+## 9. Phase 1: check that the site is now frozen
+
+Send `PATCH {{baseUrl}}/api/sites/{{siteId}}` with client 1's token:
+
+```json
+{
+  "location": {
+    "type": "Point",
+    "coordinates": [0, 0]
+  }
+}
+```
+
+Expected: 409. Now try this body:
+
+```json
+{ "secteur": "{{otherSecteurId}}" }
+```
+
+Expected: 409. You must use a DIFFERENT sector; sending the current sector is allowed because nothing changes.
+
+Finally, try:
+
+```json
+{
+  "name": "My renamed shop",
+  "address": "An updated street address"
+}
+```
+
+Expected: 200. Name and address remain editable. Retrieve the intervention again: the site's displayed name is updated, while the intervention's saved coordinates and sector stay the same.
+
+## 10. What about two people clicking at the same time?
+
+Clicking Send twice by hand is not a reliable concurrency test. Run `npm test` instead. Its concurrency test runs 12 rounds, each sending two reports and one site edit at the same time. It checks the stored site and both reports afterward.
+
+Both reports should succeed. The edit can succeed if it happens first, or return 409 if a report happens first. Either outcome is valid; the saved positions/sectors must agree.
+
+## 11. If something goes wrong
+
+| What you see | What to check |
+| --- | --- |
+| Connection refused / could not send | Is the backend running? Does `baseUrl` match its port? |
+| MongoDB connection error | Is MongoDB running? Does `.env` point to the correct server? |
+| 503 mentioning replica set | Follow Step 3 or use Atlas; a standalone database is insufficient |
+| 401 | Log in again, save the new token and use the correct variable |
+| 403 | Check the account's role and who owns the site |
+| 404 on details | Check the report ID and whether this account is a participant |
+| 400 | Check JSON spelling, required fields and real IDs |
+| 409 when moving a site | Has it already received a report? Use a new site to test moving before reporting |
+| `[]` | This account has no records matching that request; an empty array can be correct |
+| `mongosh` not found | Install MongoDB Shell for manual local setup, or use an existing transaction-capable database |
+
+Record the request, account, expected status and actual status when reporting a problem. Do not share real passwords or tokens.
+
+## 12. Your Phase 1 checklist
+
+- [ ] Automatic backend checks pass.
+- [ ] Saved Postman checks pass.
+- [ ] Client 1 can create a site and report a breakdown.
+- [ ] Missing and invalid fields are refused.
+- [ ] Client 2 cannot see client 1's report or report on their site.
+- [ ] Filters work together.
+- [ ] Unassigned technicians cannot read the report's details.
+- [ ] Location and sector freeze after reporting.
+- [ ] Site name and address remain editable.
+
+Passing these checks verifies the tested Phase 1 behavior. It does not mean the whole application is finished. Phase 2 nearby search is explained below; assignment, lifecycle changes, notes, statistics and product screens still come later.
+
+## Nador update: check the geographical preview
+
+Run `npm run dev` from `frontend/` and open the local address it prints. At the top, you should see "Les 13 secteurs de Nador", a map centered on Nador and a note saying the boundaries are illustrative and not officially verified.
+
+Check that polygons appear over the map, the list contains all 13 codes/French names, and Arabic names are preserved. Hover over a polygon: its tooltip shows its French name, Arabic name and code. Use + and - to zoom. The basemap needs an internet connection to load OpenStreetMap tiles; polygons are bundled with the application.
+
+The starter content is still below the map. This update adds a reference preview only; it does not start the next phase or add search/assignment screens.
+
+The backend tests independently check that every supplied representative point lies inside its polygon and outside its holes. This verifies demo placement relative to the file, not whether the boundaries match official administrative limits. The preservation test edits temporary records, reruns the seed, and confirms existing values and timestamps remain unchanged.
+
+## Phase 2: technician position, availability and nearby search
+
+### A. Run the new automatic endpoint demonstration first
+
+In a PowerShell terminal inside `backend`, run:
+
+```powershell
+npm run test:postman:phase2
+```
+
+Expected: **19 requests, 23 assertions, 0 failures** and a successful exit. It logs in, switches availability, saves a Nador position, searches, and checks requests that should be refused. To run both saved collections:
+
+```powershell
+npm run test:postman -- phase1 phase2
+```
+
+These commands use a separate temporary database. The Phase 2 runner creates an extra unassigned technician there, called `search@geoassist.test`. This account is only a test fixture: it is not added to your normal seed or development database. The temporary server closes when the command finishes.
+
+Important: the normal seed's two technicians already have active demo missions. They should receive 409 when searching while busy, even after turning availability on. We keep those missions. The automatic run proves successful searching using its unassigned test account, without deleting or resetting your data.
+
+### B. Log in as a technician for manual requests
+
+Use the running development backend from the earlier setup. Send `POST {{baseUrl}}/api/auth/login` with:
+
+```json
+{
+  "email": "tech1@geoassist.ma",
+  "password": "Demo123456!"
+}
+```
+
+Save its token as `tech1Token`. Use Authorization -> Bearer Token -> `{{tech1Token}}` for the following requests. Use your actual password if it was changed earlier.
+
+### C. Change availability
+
+Send `PATCH {{baseUrl}}/api/techniciens/me/disponibilite`:
+
+```json
+{ "available": true }
+```
+
+Expected: 200 and `{ "available": true }`. Change `true` to `false` and resend. Expected: 200 and `{ "available": false }`.
+
+Quotation marks matter: `{ "available": "true" }` should give 400 because `"true"` is text, while `true` is a boolean. `{}`, `{ "available": 1 }` and `{ "available": null }` also give 400. Adding `userId`, `role` or other top-level fields gives 400.
+
+Check `GET {{baseUrl}}/api/interventions` with the technician token before and after toggling availability. Their existing missions, statuses and histories should stay the same. Their availability preference does not cancel a mission.
+
+Try the availability PATCH using client 1's token: expected 403. Remove authorization: expected 401.
+
+### D. Save a Nador position
+
+Send `PATCH {{baseUrl}}/api/techniciens/me/position`:
+
+```json
+{
+  "location": {
+    "type": "Point",
+    "coordinates": [-2.9273164, 35.1778755]
+  }
+}
+```
+
+These values come from the supplied Centre-ville representative point: longitude first, latitude second. Expected: 200, the same point, and `positionUpdatedAt` with a server date. You do not send the date. `GET /api/auth/me` can show the saved profile values.
+
+Change one thing at a time and resend:
+
+| Change | Expected |
+| --- | --- |
+| Use `"type": "Polygon"` instead of `Point` | 400 |
+| Use one or three coordinates | 400 |
+| Use `[181, 35.1778755]` | 400: invalid longitude |
+| Use `[-2.9273164, 91]` | 400: invalid latitude |
+| Put quotation marks around a coordinate | 400: coordinates must be numbers |
+| Use `null` for a coordinate | 400 |
+| Add a top-level `positionUpdatedAt` or `userId` | 400 |
+| Use a client token | 403 |
+| Remove authorization | 401 |
+
+After a rejected request, retrieve `/api/auth/me` again. The last valid point and its date should not have been replaced. The automated tests verify this too.
+
+### E. Search nearby
+
+Turn availability on again. Send:
+
+```text
+GET {{baseUrl}}/api/interventions/proches?radius=10
+```
+
+The radius is 10 kilometers. If this account still has a seeded active mission, expected: **409**, with an active-mission message. That is the busy-account rule working, not an endpoint failure.
+
+For a successful manual result you need an existing technician with no active mission, a saved position and availability true. If you do not have one yet, use the automatic demonstration in part A to exercise this case. Do not delete real missions to force a successful search. Phase 3 will provide the normal mission lifecycle.
+
+For an eligible technician, expected: 200 and an array of at most five nearest reports. Each item has only:
+
+```json
+{
+  "_id": "<intervention ID from your database>",
+  "title": "<report title>",
+  "siteName": "<site name>",
+  "secteur": {
+    "_id": "<sector ID>",
+    "code": "NDR-AREA-007",
+    "label": "Centre-ville"
+  },
+  "distanceKm": 0.73
+}
+```
+
+This is an example of the shape, not a promised record or distance. Actual records depend on the database and technician position. Distances should increase down the array, and none should exceed the radius. `[]` means no matching reports were found. There should be no client details, address, description, coordinates, notes or history.
+
+Try requesting full details of a discovered, unassigned report using the same technician token: `GET /api/interventions/<its ID>`. Expected: 404. Seeing a limited discovery result does not mean you are assigned to it.
+
+### F. Check rejected search requests
+
+| Situation | Expected |
+| --- | --- |
+| No `radius` parameter | 400 |
+| `radius=hello`, `0`, `0.09` or `50.01` | 400 |
+| `radius=10&radius=20` | 400 |
+| `radius=Infinity`, `1e1`, `0x10` or a blank value | 400 |
+| Valid radius but availability false | 409 |
+| Valid radius, availability true, no saved position | 409 |
+| Valid radius and position, availability true, active mission | 409 |
+| Client token | 403 |
+| Missing or invalid token | 401 |
+
+`0.1` and `50` are valid radius boundaries. An ineligible technician can still receive 409 with those valid values. The automatic checks use eligible technicians to verify both boundaries actually search successfully.
+
+### G. What the backend test does with Nador data
+
+`npm test` creates open reports at all 13 supplied representative points, in reverse distance order. It searches using radii 0.1, 0.5, 1, 2, 10 and 50 km. It independently computes expected spherical distances, checks which records fit, verifies nearest-first ordering and the five-result limit, and checks the exact response fields. It also checks that non-pending, assigned and legacy-sector records are absent.
+
+The tests cover unavailable, missing-position and both busy statuses without changing development data. They verify that completed missions do not block searching and that existing open reports in inactive Nador sectors remain discoverable.
+
+Phase 2 checklist:
+
+- [ ] Availability accepts only booleans and does not change a mission.
+- [ ] Position and its server date save together; bad points are rejected.
+- [ ] Only technicians can use these endpoints.
+- [ ] Valid radius boundaries work; invalid radius values are rejected.
+- [ ] Unavailable, positionless and busy technicians cannot search.
+- [ ] Eligible searches return at most five nearby records with limited fields.
+- [ ] Full intervention details remain protected.
+- [ ] Phase 1 regression checks still pass.
+
+## Maintaining this guide
+
+For each completed phase, append its setup, exact requests and bodies, expected responses, failure cases, automatic check commands and checklist. Update changed examples above when needed. Do not mark checks as passed before actually running them.

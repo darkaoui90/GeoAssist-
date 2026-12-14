@@ -4,6 +4,8 @@ dist/
 dist-ssr/
 build/
 coverage/
+playwright-report/
+test-results/
 .data/
 
 # Local configuration and secrets

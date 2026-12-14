@@ -1,0 +1,13 @@
+$kind: http-request
+name: Reject invalid radius
+order: 8000
+method: GET
+url: '{{baseUrl}}/api/interventions/proches?radius=51'
+queryParams:
+  radius: '51'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject invalid radius', () => pm.response.to.have.status(400));

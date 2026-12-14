@@ -1,0 +1,5 @@
+$kind: collection
+name: GeoAssist Phase 2
+description: Technician endpoints and nearby search. Uses a test-only unassigned technician created by npm run test:postman:phase2 in an isolated database.
+variables:
+  baseUrl: 'http://127.0.0.1:5000'

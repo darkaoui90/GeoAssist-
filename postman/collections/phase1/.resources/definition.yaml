@@ -1,0 +1,5 @@
+$kind: collection
+name: GeoAssist Phase 1
+description: Local smoke checks. Run with npm run test:postman from backend for an isolated database.
+variables:
+  baseUrl: 'http://127.0.0.1:5000'

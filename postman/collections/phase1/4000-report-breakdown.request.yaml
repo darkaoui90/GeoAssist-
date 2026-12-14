@@ -1,0 +1,28 @@
+$kind: http-request
+name: Report breakdown
+order: 4000
+method: POST
+url: '{{baseUrl}}/api/interventions'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"title":"Pump failure","description":"Leaking water","site":"{{siteId}}"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('report created', () => pm.response.to.have.status(201));
+      const item = pm.response.json();
+      pm.collectionVariables.set('interventionId', item._id);
+      pm.test('trusted initial data', () => {
+        pm.expect(item.client).to.equal(pm.collectionVariables.get('clientId'));
+        pm.expect(item.secteur).to.equal(pm.collectionVariables.get('secteurId'));
+        pm.expect(item.location.coordinates).to.eql([-2.9066678,35.211686]);
+        pm.expect(item.status).to.equal('a_prendre_en_charge');
+        pm.expect(item.history).to.have.lengthOf(1);
+        pm.expect(item.history[0].actor).to.equal(item.client);
+        pm.expect(Number.isFinite(Date.parse(item.createdAt))).to.equal(true);
+        pm.expect(Number.isFinite(Date.parse(item.history[0].date))).to.equal(true);
+      });

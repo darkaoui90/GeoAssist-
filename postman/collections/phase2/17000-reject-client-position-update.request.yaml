@@ -1,0 +1,16 @@
+$kind: http-request
+name: Reject client position update
+order: 17000
+method: PATCH
+url: '{{baseUrl}}/api/techniciens/me/position'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"location":{"type":"Point","coordinates":[-2.9273164,35.1778755]}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject client position update', () => pm.response.to.have.status(403));

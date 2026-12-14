@@ -1,0 +1,11 @@
+$kind: http-request
+name: Reject unauthenticated search
+order: 19000
+method: GET
+url: '{{baseUrl}}/api/interventions/proches?radius=10'
+queryParams:
+  radius: '10'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject unauthenticated search', () => pm.response.to.have.status(401));

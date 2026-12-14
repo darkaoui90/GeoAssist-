@@ -1,0 +1,11 @@
+$kind: http-request
+name: Protect report details
+order: 9000
+method: GET
+url: '{{baseUrl}}/api/interventions/{{interventionId}}'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('foreign details are hidden', () => pm.response.to.have.status(404));

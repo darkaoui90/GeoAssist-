@@ -1,0 +1,27 @@
+$kind: http-request
+name: Find nearby Nador reports
+order: 9000
+method: GET
+url: '{{baseUrl}}/api/interventions/proches?radius=10'
+queryParams:
+  radius: '10'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Find nearby Nador reports', () => pm.response.to.have.status(200));
+      const items = pm.response.json();
+      pm.test('limited safe sorted discovery', () => {
+        pm.expect(items.length).to.be.greaterThan(0);
+        pm.expect(items.length).to.be.at.most(5);
+        items.forEach((item, index) => {
+          pm.expect(Object.keys(item).sort()).to.eql(['_id','distanceKm','secteur','siteName','title']);
+          pm.expect(Object.keys(item.secteur).sort()).to.eql(['_id','code','label']);
+          pm.expect(item.secteur.code).to.match(/^NDR-AREA-/);
+          pm.expect(item.siteName).to.be.a('string');
+          pm.expect(item.distanceKm).to.be.at.least(0).and.at.most(10);
+          if (index) pm.expect(item.distanceKm).to.be.at.least(items[index - 1].distanceKm);
+        });
+      });
+      if(items.length) pm.collectionVariables.set('discoveredId', items[0]._id);

@@ -1,0 +1,13 @@
+$kind: http-request
+name: Reject client search
+order: 16000
+method: GET
+url: '{{baseUrl}}/api/interventions/proches?radius=10'
+queryParams:
+  radius: '10'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject client search', () => pm.response.to.have.status(403));

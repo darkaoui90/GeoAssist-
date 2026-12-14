@@ -1,0 +1,16 @@
+$kind: http-request
+name: Reject client availability update
+order: 18000
+method: PATCH
+url: '{{baseUrl}}/api/techniciens/me/disponibilite'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"available":true}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject client availability update', () => pm.response.to.have.status(403));

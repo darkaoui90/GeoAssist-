@@ -1,0 +1,15 @@
+$kind: http-request
+name: Read report details
+order: 6000
+method: GET
+url: '{{baseUrl}}/api/interventions/{{interventionId}}'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('details succeed', () => pm.response.to.have.status(200));
+      pm.test('site and history available', () => {
+        pm.expect(pm.response.json().site.name).to.equal('Postman site');
+        pm.expect(pm.response.json().history).to.have.lengthOf(1);
+      });

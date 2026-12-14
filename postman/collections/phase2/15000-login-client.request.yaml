@@ -1,0 +1,16 @@
+$kind: http-request
+name: Login client
+order: 15000
+method: POST
+url: '{{baseUrl}}/api/auth/login'
+headers:
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"email":"client1@geoassist.ma","password":"Demo123456!"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Login client', () => pm.response.to.have.status(200));
+      pm.collectionVariables.set('token', pm.response.json().token);

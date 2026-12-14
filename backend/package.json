@@ -4,7 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "jest",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "test:postman": "node scripts/test-postman.js",
+    "test:postman:phase2": "node scripts/test-postman.js phase2",
     "start": "node server.js",
     "dev": "nodemon server.js",
     "seed": "node seed/seed.js"

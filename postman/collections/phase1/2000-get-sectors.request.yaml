@@ -1,0 +1,12 @@
+$kind: http-request
+name: Get sectors
+order: 2000
+method: GET
+url: '{{baseUrl}}/api/secteurs'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('catalog succeeds', () => pm.response.to.have.status(200));
+      pm.collectionVariables.set('secteurId', pm.response.json().find(s => s.active && s.code === 'NDR-AREA-001')._id);

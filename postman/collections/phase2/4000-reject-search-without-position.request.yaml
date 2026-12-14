@@ -1,0 +1,13 @@
+$kind: http-request
+name: Reject search without position
+order: 4000
+method: GET
+url: '{{baseUrl}}/api/interventions/proches?radius=10'
+queryParams:
+  radius: '10'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject search without position', () => pm.response.to.have.status(409));

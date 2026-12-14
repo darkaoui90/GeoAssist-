@@ -1,0 +1,11 @@
+$kind: http-request
+name: Keep full details protected
+order: 10000
+method: GET
+url: '{{baseUrl}}/api/interventions/{{discoveredId}}'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Keep full details protected', () => pm.response.to.have.status(404));

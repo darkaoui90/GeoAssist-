@@ -1,0 +1,23 @@
+$kind: http-request
+name: Filter reports
+order: 5000
+method: GET
+url: '{{baseUrl}}/api/interventions?status=a_prendre_en_charge&secteur={{secteurId}}'
+headers:
+  Authorization: 'Bearer {{token}}'
+queryParams:
+  status: a_prendre_en_charge
+  secteur: '{{secteurId}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('filters succeed', () => pm.response.to.have.status(200));
+      pm.test('only owned matching reports', () => {
+        const items = pm.response.json();
+        pm.expect(items.some(i => i._id === pm.collectionVariables.get('interventionId'))).to.equal(true);
+        items.forEach(i => {
+          pm.expect(i.client).to.equal(pm.collectionVariables.get('clientId'));
+          pm.expect(i.status).to.equal('a_prendre_en_charge');
+          pm.expect(i.secteur._id).to.equal(pm.collectionVariables.get('secteurId'));
+        });
+      });

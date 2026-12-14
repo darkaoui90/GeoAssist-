@@ -1,0 +1,17 @@
+$kind: http-request
+name: Disable availability
+order: 11000
+method: PATCH
+url: '{{baseUrl}}/api/techniciens/me/disponibilite'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"available":false}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Disable availability', () => pm.response.to.have.status(200));
+      pm.test('available is false', () => pm.expect(pm.response.json()).to.eql({ available: false }));

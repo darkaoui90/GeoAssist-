@@ -1,0 +1,17 @@
+$kind: http-request
+name: Create site
+order: 3000
+method: POST
+url: '{{baseUrl}}/api/sites'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"name":"Postman site","address":"Nador","secteur":"{{secteurId}}","location":{"type":"Point","coordinates":[-2.9066678,35.211686]}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('site created', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('siteId', pm.response.json()._id);

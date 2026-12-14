@@ -1,0 +1,20 @@
+$kind: http-request
+name: Save Nador position
+order: 5000
+method: PATCH
+url: '{{baseUrl}}/api/techniciens/me/position'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"location":{"type":"Point","coordinates":[-2.9273164,35.1778755]}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Save Nador position', () => pm.response.to.have.status(200));
+      pm.test('point and server date returned', () => {
+        pm.expect(pm.response.json().location).to.eql({"type":"Point","coordinates":[-2.9273164,35.1778755]});
+        pm.expect(Number.isFinite(Date.parse(pm.response.json().positionUpdatedAt))).to.equal(true);
+      });

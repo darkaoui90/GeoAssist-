@@ -14,27 +14,59 @@ app.get("/api/health", (req, res) => {
         message: "GeoAssist API is running"
     });
 });
-app.use("/api/auth", require("./routes/authRoutes"));
 
+// Routes
+app.use("/api/auth", require("./routes/authRoutes"));
+app.use("/api/secteurs", require("./routes/secteurRoutes"));
+app.use("/api/sites", require("./routes/siteRoutes"));
+app.use("/api/interventions", require("./routes/interventionRoutes"));
+app.use("/api/techniciens", require("./routes/technicienRoutes"));
+
+// Error handling middleware
 app.use((err, req, res, next) => {
+    if (
+        err.name === "ValidationError" ||
+        err.name === "CastError" ||
+        err.type === "entity.parse.failed"
+    ) {
+        return res.status(400).json({
+            message: "Invalid request data"
+        });
+    }
+
+    if (err.statusCode) {
+        return res.status(err.statusCode).json({
+            message: err.message
+        });
+    }
+
+    if (err.code === 11000) {
+        return res.status(409).json({
+            message: "Resource conflict"
+        });
+    }
+
     console.error(err);
 
     res.status(500).json({
         message: "Internal server error"
     });
 });
+
+
 const startServer = async () => {
     try {
         await connectDB();
 
         await Promise.all([
-    require("./models/User").init(),
-    require("./models/Secteur").init(),
-    require("./models/Site").init(),
-    require("./models/Intervention").init()
-]);
+            require("./models/User").init(),
+            require("./models/Secteur").init(),
+            require("./models/Site").init(),
+            require("./models/Intervention").init()
+        ]);
 
-console.log("All models initialized");
+        console.log("All models initialized");
+
         app.listen(process.env.PORT, () => {
             console.log("Server running on port " + process.env.PORT);
         });
@@ -45,4 +77,8 @@ console.log("All models initialized");
     }
 };
 
-startServer();
+if (require.main === module) {
+    startServer();
+}
+
+module.exports = app;

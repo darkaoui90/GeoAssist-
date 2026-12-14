@@ -1,0 +1,13 @@
+const express = require("express");
+const controller = require("../controllers/interventionController");
+const authenticate = require("../middlewares/authenticate");
+const authorizeRoles = require("../middlewares/authorizeRoles");
+
+const router = express.Router();
+router.use(authenticate, authorizeRoles("client", "technicien"));
+router.post("/", authorizeRoles("client"), controller.createIntervention);
+router.get("/", controller.getInterventions);
+router.get("/proches", authorizeRoles("technicien"), controller.getNearbyInterventions);
+router.get("/:id", controller.getIntervention);
+
+module.exports = router;

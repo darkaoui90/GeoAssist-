@@ -167,7 +167,7 @@ The interface uses simple CSS, React state/effects and Context. There is no Redu
 
 ### Frontend checks
 
-Run `npm run lint`, `npm run build`, and `npm run test:e2e` from `frontend/`. First install the browser with `npx playwright install chromium`. If that download is unavailable, the test config accepts `PLAYWRIGHT_EXECUTABLE_PATH` or `PLAYWRIGHT_CHANNEL`; the exact working local command is in [TESTING_GUIDE.md](TESTING_GUIDE.md#phase-5-the-real-react-screens).
+Run `npm run lint`, `npm run build`, and `npm run test:e2e` from `frontend/`. First install the browser with `npx playwright install chromium`. If that download is unavailable, set `PLAYWRIGHT_EXECUTABLE_PATH` to an installed browser executable or use `PLAYWRIGHT_CHANNEL` for a supported installed browser.
 
 The 11 Playwright tests start the real existing API, seed a disposable MongoDB replica set and start Vite on unused ports. Core login/site/report tests make real HTTP requests. Dedicated error/empty/loading checks deliberately intercept browser requests. They never use the database in `backend/.env`. Test output and screenshots are ignored by Git. Vite builds successfully with a bundle-size advisory (Leaflet and shared GeoJSON are included); advanced bundle optimization is outside this basic phase.
 
@@ -185,8 +185,5 @@ For Phase 3, run `npm run test:postman:phase3`. All saved collections can run wi
 
 For Phase 4, run `npm run test:postman:phase4`; it checks the actual seeded statistics example. Run all four collections with `npm run test:postman -- phase1 phase2 phase3 phase4`. `npm test` includes real-database checks for the 3/2/60 example, client isolation, inclusive date boundaries, inactive sectors, null/zero averages, invalid periods, seed preservation and radius filtering on the complete seed. Seed verification uses isolated databases; it does not apply the new fixtures to your configured development database automatically.
 
-See [PROGRESS.md](PROGRESS.md) for audit findings and the actual verification results.
-
-For step-by-step endpoint practice, read [TESTING_GUIDE.md](TESTING_GUIDE.md). For beginner explanations of the architecture and code, read [CODE_EXPLAINED.md](CODE_EXPLAINED.md). Both guides will grow with each authorized phase.
 
 Local environment files, dependencies, and build output are excluded from Git. Commit only placeholder values in environment examples.

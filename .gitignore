@@ -8,6 +8,14 @@ playwright-report/
 test-results/
 .data/
 
+# Personal local guidance (do not publish)
+AGENTS.md
+AGENT.md
+agent.md
+/CODE_EXPLAINED.md
+/TESTING_GUIDE.md
+/PROGRESS.md
+
 # Local configuration and secrets
 .env
 .env.*

@@ -28,8 +28,6 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The 11 browser tests start the real API and seed in a disposable MongoDB replica set. Install backend packages and make `mongod` available first. A specific browser may be selected with `PLAYWRIGHT_EXECUTABLE_PATH` or `PLAYWRIGHT_CHANNEL`; see the working local alternative in [TESTING_GUIDE.md](../TESTING_GUIDE.md#phase-5-the-real-react-screens). Reports/screenshots are ignored by Git.
+The 11 browser tests start the real API and seed in a disposable MongoDB replica set. Install backend packages and make `mongod` available first. Set `PLAYWRIGHT_EXECUTABLE_PATH` to an installed browser executable or use `PLAYWRIGHT_CHANNEL` to select a supported installed browser. Reports/screenshots are ignored by Git.
 
 The build succeeds with a bundle-size advisory. Hosted BrowserRouter routes need a fallback to `index.html`; this phase does not deploy the project. OpenStreetMap backgrounds need internet; sector polygons come from the local source file and are illustrative, not verified official boundaries.
-
-See [CODE_EXPLAINED.md](../CODE_EXPLAINED.md#phase-5-understand-the-react-frontend) for beginner explanations and [PROGRESS.md](../PROGRESS.md) for actual test evidence.

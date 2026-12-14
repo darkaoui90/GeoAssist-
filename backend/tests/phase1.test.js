@@ -82,9 +82,9 @@ test("seed is repeatable, passwords are hashed and model indexes exist", async (
     assert.equal((await User.collection.indexes()).some(index => index.key.email === 1 && index.unique), true);
 });
 
-test("Nador seed creates 13 sectors, 6 sites and 10 reports, preserving existing records on rerun", async () => {
-    assert.equal(await Site.countDocuments(), 6);
-    assert.equal(await Intervention.countDocuments(), 10);
+test("Nador seed creates 13 sectors, 7 sites and 13 reports, preserving existing records on rerun", async () => {
+    assert.equal(await Site.countDocuments(), 7);
+    assert.equal(await Intervention.countDocuments(), 13);
     for (const feature of geography.features) {
         const secteur = await Secteur.findOne({ code: feature.properties.code });
         assert.equal(secteur.label, feature.properties.name_fr);

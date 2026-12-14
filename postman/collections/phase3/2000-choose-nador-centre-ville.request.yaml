@@ -1,0 +1,12 @@
+$kind: http-request
+name: Choose Nador Centre-ville
+order: 2000
+method: GET
+url: '{{baseUrl}}/api/secteurs'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Choose Nador Centre-ville', () => pm.response.to.have.status(200));
+      pm.collectionVariables.set('secteurId', pm.response.json().find(s => s.active && s.code === 'NDR-AREA-007')._id);

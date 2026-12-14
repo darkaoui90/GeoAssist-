@@ -1,0 +1,17 @@
+$kind: http-request
+name: Author adds initial note
+order: 5000
+method: POST
+url: '{{baseUrl}}/api/interventions/{{reportId}}/notes'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"text":"  Client observation  "}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Author adds initial note', () => pm.response.to.have.status(201));
+      pm.test('note trimmed and server authored', () => { pm.expect(pm.response.json().notes[0].text).to.equal('Client observation'); pm.expect(Number.isFinite(Date.parse(pm.response.json().notes[0].date))).to.equal(true); });

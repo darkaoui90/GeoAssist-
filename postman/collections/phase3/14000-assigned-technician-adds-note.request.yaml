@@ -1,0 +1,17 @@
+$kind: http-request
+name: Assigned technician adds note
+order: 14000
+method: POST
+url: '{{baseUrl}}/api/interventions/{{reportId}}/notes'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"text":"Technician observation"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Assigned technician adds note', () => pm.response.to.have.status(201));
+      pm.test('technician note author', () => pm.expect(pm.response.json().notes[1].author).to.equal(pm.collectionVariables.get('actorId')));

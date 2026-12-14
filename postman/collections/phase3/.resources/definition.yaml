@@ -1,0 +1,5 @@
+$kind: collection
+name: GeoAssist Phase 3
+description: Assignment, transitions, notes and closed journals. Run npm run test:postman:phase3 for an isolated database and unassigned lifecycle test technician.
+variables:
+  baseUrl: 'http://127.0.0.1:5000'

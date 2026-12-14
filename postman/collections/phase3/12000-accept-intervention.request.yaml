@@ -1,0 +1,17 @@
+$kind: http-request
+name: Accept intervention
+order: 12000
+method: PATCH
+url: '{{baseUrl}}/api/interventions/{{reportId}}/prise-en-charge'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"radius":0.1}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Accept intervention', () => pm.response.to.have.status(200));
+      pm.test('atomic assignment and history', () => { const i = pm.response.json(); pm.expect(i.status).to.equal('affectee'); pm.expect(i.technician).to.equal(pm.collectionVariables.get('actorId')); pm.expect(i.history).to.have.lengthOf(2); pm.expect(i.history[1].actor).to.equal(i.technician); pm.expect(i.history[1].status).to.equal('affectee'); });

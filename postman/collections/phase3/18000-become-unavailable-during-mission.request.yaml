@@ -1,0 +1,16 @@
+$kind: http-request
+name: Become unavailable during mission
+order: 18000
+method: PATCH
+url: '{{baseUrl}}/api/techniciens/me/disponibilite'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"available":false}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Become unavailable during mission', () => pm.response.to.have.status(200));

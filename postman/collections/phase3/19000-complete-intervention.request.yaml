@@ -1,0 +1,17 @@
+$kind: http-request
+name: Complete intervention
+order: 19000
+method: PATCH
+url: '{{baseUrl}}/api/interventions/{{reportId}}/statut'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"status":"terminee"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Complete intervention', () => pm.response.to.have.status(200));
+      pm.test('closure and full dated history', () => { const i=pm.response.json(); pm.expect(i.history.map(h=>h.status)).to.eql(['a_prendre_en_charge','affectee','en_cours','terminee']); pm.expect(i.closedAt).to.equal(i.history[3].date); });

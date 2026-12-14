@@ -1,0 +1,16 @@
+$kind: http-request
+name: Reject duplicate start
+order: 17000
+method: PATCH
+url: '{{baseUrl}}/api/interventions/{{reportId}}/statut'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"status":"en_cours"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject duplicate start', () => pm.response.to.have.status(409));

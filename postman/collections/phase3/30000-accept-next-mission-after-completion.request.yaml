@@ -1,0 +1,17 @@
+$kind: http-request
+name: Accept next mission after completion
+order: 30000
+method: PATCH
+url: '{{baseUrl}}/api/interventions/{{secondId}}/prise-en-charge'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"radius":10}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Accept next mission after completion', () => pm.response.to.have.status(200));
+      pm.test('new active slot available', () => pm.expect(pm.response.json().status).to.equal('affectee'));

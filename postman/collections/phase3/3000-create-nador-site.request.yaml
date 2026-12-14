@@ -1,0 +1,17 @@
+$kind: http-request
+name: Create Nador site
+order: 3000
+method: POST
+url: '{{baseUrl}}/api/sites'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"name":"Phase 3 Nador shop","address":"Centre-ville, Nador","secteur":"{{secteurId}}","location":{"type":"Point","coordinates":[-2.9273164,35.1778755]}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Create Nador site', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('siteId', pm.response.json()._id);

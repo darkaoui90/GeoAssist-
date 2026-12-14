@@ -1,0 +1,12 @@
+$kind: http-request
+name: Read closed technician journal
+order: 23000
+method: GET
+url: '{{baseUrl}}/api/interventions/{{reportId}}'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Read closed technician journal', () => pm.response.to.have.status(200));
+      pm.test('journal preserved after closure', () => { pm.expect(pm.response.json().notes).to.have.lengthOf(2); pm.expect(pm.response.json().history).to.have.lengthOf(4); });

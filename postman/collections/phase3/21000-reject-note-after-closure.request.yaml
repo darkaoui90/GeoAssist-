@@ -1,0 +1,16 @@
+$kind: http-request
+name: Reject note after closure
+order: 21000
+method: POST
+url: '{{baseUrl}}/api/interventions/{{reportId}}/notes'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"text":"Too late"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject note after closure', () => pm.response.to.have.status(409));

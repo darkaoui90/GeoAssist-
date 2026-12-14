@@ -1,0 +1,16 @@
+$kind: http-request
+name: Reject unassigned technician note
+order: 11000
+method: POST
+url: '{{baseUrl}}/api/interventions/{{reportId}}/notes'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"text":"Forbidden"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject unassigned technician note', () => pm.response.to.have.status(404));

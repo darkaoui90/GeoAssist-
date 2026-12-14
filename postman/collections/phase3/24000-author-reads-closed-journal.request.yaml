@@ -1,0 +1,11 @@
+$kind: http-request
+name: Author reads closed journal
+order: 24000
+method: GET
+url: '{{baseUrl}}/api/interventions/{{reportId}}'
+headers:
+  Authorization: 'Bearer {{ownerToken}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Author reads closed journal', () => pm.response.to.have.status(200));

@@ -19,19 +19,25 @@ const main = async () => {
         await run(process.execPath, ["seed/seed.js"], {
             cwd: path.join(__dirname, ".."), env: process.env, windowsHide: true
         });
-        if (collectionNames.includes("phase2")) {
+        if (collectionNames.includes("phase2") || collectionNames.includes("phase3")) {
             // An unassigned account lets search be tested without resetting seed missions.
             // This account exists only in this script's temporary test database.
             const User = require("../models/User");
             const demo = await User.findOne({ email: "tech1@geoassist.ma" }).select("+password");
-            await User.create({ name: "Nador search test", email: "search@geoassist.test",
-                password: demo.password, role: "technicien" });
+            if (collectionNames.includes("phase2")) {
+                await User.create({ name: "Nador search test", email: "search@geoassist.test",
+                    password: demo.password, role: "technicien" });
+            }
+            if (collectionNames.includes("phase3")) {
+                await User.create({ name: "Nador lifecycle test", email: "lifecycle@geoassist.test",
+                    password: demo.password, role: "technicien" });
+            }
         }
         server = app.listen(0, "127.0.0.1");
         await new Promise(resolve => server.once("listening", resolve));
         const baseUrl = `http://127.0.0.1:${server.address().port}`;
         for (const name of collectionNames) {
-            if (!["phase1", "phase2"].includes(name)) throw new Error("Unknown test collection");
+            if (!["phase1", "phase2", "phase3"].includes(name)) throw new Error("Unknown test collection");
             const result = await run(process.env.POSTMAN_PATH || "postman", [
                 "collection", "run", path.join(__dirname, "../../postman/collections", name),
                 "--env-var", `baseUrl=${baseUrl}`, "--no-report-events", "--timeout", "60000"

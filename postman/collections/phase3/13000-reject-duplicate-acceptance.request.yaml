@@ -1,0 +1,16 @@
+$kind: http-request
+name: Reject duplicate acceptance
+order: 13000
+method: PATCH
+url: '{{baseUrl}}/api/interventions/{{reportId}}/prise-en-charge'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"radius":10}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject duplicate acceptance', () => pm.response.to.have.status(409));

@@ -1,0 +1,12 @@
+$kind: http-request
+name: Check availability unchanged
+order: 20000
+method: GET
+url: '{{baseUrl}}/api/auth/me'
+headers:
+  Authorization: 'Bearer {{token}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Check availability unchanged', () => pm.response.to.have.status(200));
+      pm.test('availability remains false', () => pm.expect(pm.response.json().available).to.equal(false));

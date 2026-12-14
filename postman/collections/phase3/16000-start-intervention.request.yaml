@@ -1,0 +1,17 @@
+$kind: http-request
+name: Start intervention
+order: 16000
+method: PATCH
+url: '{{baseUrl}}/api/interventions/{{reportId}}/statut'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"status":"en_cours"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Start intervention', () => pm.response.to.have.status(200));
+      pm.test('started once', () => { pm.expect(pm.response.json().status).to.equal('en_cours'); pm.expect(pm.response.json().history).to.have.lengthOf(3); });

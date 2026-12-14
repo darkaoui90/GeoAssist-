@@ -1,0 +1,17 @@
+$kind: http-request
+name: Create second report
+order: 27000
+method: POST
+url: '{{baseUrl}}/api/interventions'
+headers:
+  Authorization: 'Bearer {{ownerToken}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"title":"Phase 3 Nador pump failure","description":"Fictitious Nador demonstration","site":"{{siteId}}"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Create second report', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('secondId', pm.response.json()._id);

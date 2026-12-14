@@ -1,0 +1,11 @@
+$kind: http-request
+name: Hide closed journal from foreign client
+order: 26000
+method: GET
+url: '{{baseUrl}}/api/interventions/{{reportId}}'
+headers:
+  Authorization: 'Bearer {{foreignToken}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Hide closed journal from foreign client', () => pm.response.to.have.status(404));

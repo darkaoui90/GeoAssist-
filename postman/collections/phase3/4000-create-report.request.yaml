@@ -1,0 +1,17 @@
+$kind: http-request
+name: Create report
+order: 4000
+method: POST
+url: '{{baseUrl}}/api/interventions'
+headers:
+  Authorization: 'Bearer {{token}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"title":"Phase 3 Nador pump failure","description":"Fictitious Nador demonstration","site":"{{siteId}}"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Create report', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('reportId', pm.response.json()._id);

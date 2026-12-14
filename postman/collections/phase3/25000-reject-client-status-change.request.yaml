@@ -1,0 +1,16 @@
+$kind: http-request
+name: Reject client status change
+order: 25000
+method: PATCH
+url: '{{baseUrl}}/api/interventions/{{reportId}}/statut'
+headers:
+  Authorization: 'Bearer {{ownerToken}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"status":"en_cours"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Reject client status change', () => pm.response.to.have.status(403));

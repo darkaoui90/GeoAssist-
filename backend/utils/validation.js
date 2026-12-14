@@ -40,4 +40,10 @@ const validateLocation = (location) => {
     }
 };
 
-module.exports = { validateId, validateText, validateFields, validateLocation };
+const validateRadius = (radius) => {
+    if (typeof radius !== "number" || !Number.isFinite(radius) || radius < 0.1 || radius > 50) {
+        throw new ApiError(400, "Radius must be between 0.1 and 50 km");
+    }
+};
+
+module.exports = { validateId, validateText, validateFields, validateLocation, validateRadius };

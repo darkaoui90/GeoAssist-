@@ -1,9 +1,15 @@
 const Intervention = require("../models/Intervention");
 const Secteur = require("../models/Secteur");
 const ApiError = require("../utils/ApiError");
-const { validateId, validateText, validateFields, validateLocation } = require("../utils/validation");
+const { validateId, validateText, validateFields, validateRadius } = require("../utils/validation");
+const { checkTechnicianEligibility } = require("./technicienService");
 const { nadorSectorCodes } = require("../config/nador");
 const withSiteTransaction = require("./siteTransaction");
+
+const getNadorSectorIds = async () => {
+    const sectors = await Secteur.find({ code: { $in: nadorSectorCodes } }).select("_id");
+    return sectors.map(sector => sector._id);
+};
 
 const createIntervention = async (data, clientId) => {
     validateFields(data, ["title", "description", "site"]);
@@ -77,19 +83,10 @@ const getNearbyInterventions = async (radius, technician) => {
         throw new ApiError(400, "Radius must be between 0.1 and 50 km");
     }
     const radiusKm = Number(radius);
-    if (!Number.isFinite(radiusKm) || radiusKm < 0.1 || radiusKm > 50) {
-        throw new ApiError(400, "Radius must be between 0.1 and 50 km");
-    }
-    if (!technician.available) throw new ApiError(409, "Technician is unavailable");
-    if (!technician.location) throw new ApiError(409, "Save a position before searching");
-    validateLocation(technician.location);
+    validateRadius(radiusKm);
+    await checkTechnicianEligibility(technician);
 
-    const busy = await Intervention.exists({
-        technician: technician._id, status: { $in: ["affectee", "en_cours"] }
-    });
-    if (busy) throw new ApiError(409, "Technician already has an active mission");
-
-    const sectors = await Secteur.find({ code: { $in: nadorSectorCodes } }).select("_id");
+    const sectorIds = await getNadorSectorIds();
     return await Intervention.aggregate([
         { $geoNear: {
             near: { type: "Point", coordinates: [...technician.location.coordinates] },
@@ -100,7 +97,7 @@ const getNearbyInterventions = async (radius, technician) => {
             query: {
                 status: "a_prendre_en_charge",
                 technician: null,
-                secteur: { $in: sectors.map(sector => sector._id) }
+                secteur: { $in: sectorIds }
             }
         } },
         // $geoNear already orders results from nearest to farthest.
@@ -121,4 +118,89 @@ const getNearbyInterventions = async (radius, technician) => {
     ]);
 };
 
-module.exports = { createIntervention, getInterventions, getIntervention, getNearbyInterventions };
+const acceptIntervention = async (id, data, technician) => {
+    validateId(id);
+    validateFields(data, ["radius"]);
+    validateRadius(data.radius);
+    await checkTechnicianEligibility(technician);
+    const sectorIds = await getNadorSectorIds();
+
+    let intervention;
+    try {
+        intervention = await Intervention.findOneAndUpdate({
+            _id: id,
+            status: "a_prendre_en_charge",
+            technician: null,
+            secteur: { $in: sectorIds },
+            // $centerSphere takes radians: km divided by Earth's radius in km.
+            location: { $geoWithin: { $centerSphere: [
+                [...technician.location.coordinates], data.radius / 6378.1
+            ] } }
+        }, {
+            $set: { technician: technician._id, status: "affectee" },
+            $push: { history: { status: "affectee", actor: technician._id, date: new Date() } }
+        }, { returnDocument: "after", runValidators: true });
+    } catch (error) {
+        // The unique partial index is the final guard against two active missions.
+        if (error.code === 11000) throw new ApiError(409, "Technician already has an active mission");
+        throw error;
+    }
+    if (!intervention) {
+        if (!await Intervention.exists({ _id: id })) throw new ApiError(404, "Intervention not found");
+        throw new ApiError(409, "Intervention is unavailable or outside the selected Nador radius");
+    }
+    return intervention;
+};
+
+const updateInterventionStatus = async (id, data, technicianId) => {
+    validateId(id);
+    validateFields(data, ["status"]);
+    if (typeof data.status !== "string" || !Intervention.schema.path("status").enumValues.includes(data.status)) {
+        throw new ApiError(400, "Invalid status");
+    }
+    const previousStatus = { en_cours: "affectee", terminee: "en_cours" }[data.status];
+    if (!previousStatus) throw new ApiError(409, "Invalid status transition");
+
+    const date = new Date();
+    const changes = { status: data.status };
+    if (data.status === "terminee") changes.closedAt = date;
+    const intervention = await Intervention.findOneAndUpdate({
+        _id: id, technician: technicianId, status: previousStatus
+    }, {
+        $set: changes,
+        $push: { history: { status: data.status, actor: technicianId, date } }
+    }, { returnDocument: "after", runValidators: true });
+
+    if (!intervention) {
+        if (!await Intervention.exists({ _id: id, technician: technicianId })) {
+            throw new ApiError(404, "Intervention not found");
+        }
+        throw new ApiError(409, "Invalid status transition");
+    }
+    return intervention;
+};
+
+const addInterventionNote = async (id, data, user) => {
+    validateId(id);
+    validateFields(data, ["text"]);
+    validateText(data.text);
+    const text = data.text.trim();
+    if (text.length > 1000) throw new ApiError(400, "Notes must contain 1 to 1000 characters");
+
+    const participant = { _id: id, ...accessFilter(user) };
+    const intervention = await Intervention.findOneAndUpdate({
+        ...participant, status: { $ne: "terminee" }
+    }, {
+        $push: { notes: { text, author: user._id, date: new Date() } }
+    }, { returnDocument: "after", runValidators: true });
+    if (!intervention) {
+        if (!await Intervention.exists(participant)) throw new ApiError(404, "Intervention not found");
+        throw new ApiError(409, "Cannot add notes after completion");
+    }
+    return intervention;
+};
+
+module.exports = {
+    createIntervention, getInterventions, getIntervention, getNearbyInterventions,
+    acceptIntervention, updateInterventionStatus, addInterventionNote
+};

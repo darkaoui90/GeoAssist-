@@ -36,4 +36,34 @@ const getNearbyInterventions = async (req, res, next) => {
     }
 };
 
-module.exports = { createIntervention, getInterventions, getIntervention, getNearbyInterventions };
+const acceptIntervention = async (req, res, next) => {
+    try {
+        const intervention = await interventionService.acceptIntervention(req.params.id, req.body, req.user);
+        res.json(intervention);
+    } catch (error) {
+        next(error);
+    }
+};
+
+const updateInterventionStatus = async (req, res, next) => {
+    try {
+        const intervention = await interventionService.updateInterventionStatus(req.params.id, req.body, req.user._id);
+        res.json(intervention);
+    } catch (error) {
+        next(error);
+    }
+};
+
+const addInterventionNote = async (req, res, next) => {
+    try {
+        const intervention = await interventionService.addInterventionNote(req.params.id, req.body, req.user);
+        res.status(201).json(intervention);
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = {
+    createIntervention, getInterventions, getIntervention, getNearbyInterventions,
+    acceptIntervention, updateInterventionStatus, addInterventionNote
+};

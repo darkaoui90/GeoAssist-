@@ -1,4 +1,5 @@
 const User = require("../models/User");
+const Intervention = require("../models/Intervention");
 const ApiError = require("../utils/ApiError");
 const { validateFields, validateLocation } = require("../utils/validation");
 
@@ -34,4 +35,15 @@ const updatePosition = async (data, technicianId) => {
     return { location: user.location, positionUpdatedAt: user.positionUpdatedAt };
 };
 
-module.exports = { updateAvailability, updatePosition };
+const checkTechnicianEligibility = async (technician) => {
+    if (technician.role !== "technicien") throw new ApiError(403, "Access forbidden");
+    if (!technician.available) throw new ApiError(409, "Technician is unavailable");
+    if (!technician.location) throw new ApiError(409, "Save a position before searching or accepting");
+    validateLocation(technician.location);
+    const busy = await Intervention.exists({
+        technician: technician._id, status: { $in: ["affectee", "en_cours"] }
+    });
+    if (busy) throw new ApiError(409, "Technician already has an active mission");
+};
+
+module.exports = { updateAvailability, updatePosition, checkTechnicianEligibility };

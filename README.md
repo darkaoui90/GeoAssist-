@@ -40,7 +40,7 @@ Set `MONGO_URI=mongodb://127.0.0.1:27018/geoassist?replicaSet=rs0` in `backend/.
 
 ### Initial accounts and sectors
 
-Run `npm run seed` from `backend/` against a transaction-capable database. In an empty database it creates two clients, two technicians, all 13 Nador sectors, six localized sites and ten interventions across all four statuses. New demo technician positions and site positions use supplied representative points; report positions are copied from their sites. Addresses are fictitious, not verified entrances. Assigned/started/finished records are fixtures; the corresponding lifecycle endpoints are not implemented yet.
+Run `npm run seed` from `backend/` against a transaction-capable database. In an empty database it creates two clients, two technicians, all 13 Nador sectors, six localized sites and ten interventions across all four statuses. New demo technician positions and site positions use supplied representative points; report positions are copied from their sites. Addresses are fictitious, not verified entrances. Assigned/started/finished records are fixtures, and the Phase 3 endpoints can now process those missions normally.
 
 The seed inserts missing records only. Stable demo IDs let reruns recognize sites/interventions after edits. It preserves passwords, edited names, statuses, sector activation and timestamps; inactive sectors and occupied technicians can cause new fixtures to be skipped. Historical intervention creation/history/closure dates are consistent. Demo logins are `client1@geoassist.ma`, `client2@geoassist.ma`, `tech1@geoassist.ma`, and `tech2@geoassist.ma`, with initial password `Demo123456!`.
 
@@ -96,9 +96,27 @@ Search requires availability, a saved position and no mission in `affectee` or `
 
 Each result contains only `_id`, `title`, `siteName`, `secteur` (`_id`, `code`, `label`) and `distanceKm`. The service starts its aggregation with `$geoNear`, explicitly uses the `location` geospatial index, multiplies the radius by 1000, filters unassigned pending reports to the 13 Nador sector codes, takes the nearest five and joins only the information needed for the response. Output distance is divided by 1000. These are straight-line distances, not driving routes. Existing pending reports in inactive Nador sectors remain searchable. Legacy sectors are preserved but excluded from this discovery endpoint.
 
-`/proches` is registered before `/:id`. Discovery does not grant access to full intervention details or assign a technician. Assignment and its concurrency checks belong to Phase 3 and are not implemented here.
+`/proches` is registered before `/:id`. Discovery does not grant access to full intervention details or assign a technician. Assignment uses the separate Phase 3 endpoint below and rechecks eligibility.
 
 The existing demonstration seed gives both technicians active missions, so they can update availability/position but correctly receive 409 when searching while busy. The isolated Phase 2 Postman runner creates a separate unassigned test account for successful search checks; it does not change those missions or create that account in your development database.
+
+### Phase 3 API
+
+| Route | Request body | Access and success |
+| --- | --- | --- |
+| `PATCH /api/interventions/:id/prise-en-charge` | `{ "radius": 10 }` | Available technician with a position and no active mission; 200 with assigned intervention |
+| `PATCH /api/interventions/:id/statut` | `{ "status": "en_cours" }` or `{ "status": "terminee" }` | Assigned technician; 200 with updated intervention |
+| `POST /api/interventions/:id/notes` | `{ "text": "Observation" }` | Client author or assigned technician while open; 201 with updated intervention |
+
+Assignment requires a JSON number from 0.1 to 50 km, unlike the text query parameter on GET nearby search. It matches pending, unassigned Nador interventions inside the current technician position's radius using `$geoWithin`/`$centerSphere`. The conditional update sets technician/status and pushes one dated history entry together. Existing inactive Nador-sector reports remain treatable.
+
+The pending-status condition prevents two technicians claiming the same record. The existing unique partial index on active `technician` values prevents one technician claiming two different active records. Duplicate-key errors and other assignment conflicts return 409. This is a conditional single-document update plus an existing index, not a new transaction or lock collection.
+
+Status updates enforce `affectee -> en_cours -> terminee`; skipping, repeating, reversing or reopening returns 409. Unknown status values return 400. Each transition saves status/history in the same update. Completion sets `closedAt` to the history entry's date and releases the active-index slot. Availability is never automatically changed. An unavailable assignee can finish their existing mission, but must be available to accept another.
+
+Notes accept trimmed text of 1–1000 characters; the server supplies author/date. The participant and `status != terminee` conditions are part of the note append itself, preventing a concurrent append after closure. Valid notes that win the database ordering before closure are retained. Completed notes/history remain readable by participants.
+
+Missing/foreign records for status and notes return 404; technician-only actions requested by a client return 403; missing/invalid authentication returns 401; malformed IDs, wrong field types and extra fields return 400. A closed participant record rejects new notes with 409. No author, technician, timestamp, history or closure field is accepted from a caller.
 
 ## Checks
 
@@ -109,6 +127,8 @@ From `backend/`, run `npm test`. Tests use Node's built-in test runner, start te
 For saved HTTP checks, install the Postman CLI and run `npm run test:postman` from `backend/`. The script starts another isolated database/API, seeds it and executes `postman/collections/phase1` with reporting disabled. No Postman sign-in is required. Set `POSTMAN_PATH` if the executable is not on PATH. The collection contains demo credentials only and is also usable against a local seeded development server. Assignment in backend tests is fixture setup; no assignment endpoint is implemented in Phase 1.
 
 For Phase 2, run `npm run test:postman:phase2`. To run both collections in one isolated environment, use `npm run test:postman -- phase1 phase2`. Backend `npm test` now includes the Phase 2 invalid-input, eligibility, mission-preservation and real indexed distance/projection checks. No external API or mocked distance calculation is used by the application.
+
+For Phase 3, run `npm run test:postman:phase3`. All saved collections can run with `npm run test:postman -- phase1 phase2 phase3`. The Phase 3 runner creates its own unassigned `lifecycle@geoassist.test` technician in its temporary database; the normal seed is unchanged. `npm test` includes five focused lifecycle unit tests (mocked model calls) and real HTTP/database tests for assignment races, duplicate transitions, concurrent notes and closure races. All test cleanup is confined to disposable test databases.
 
 See [PROGRESS.md](PROGRESS.md) for audit findings and the actual verification results.
 

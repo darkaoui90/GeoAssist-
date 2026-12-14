@@ -169,3 +169,76 @@ Technical reference: [MongoDB $geoNear](https://www.mongodb.com/docs/manual/refe
 - The latest verification before publication is recorded in Phase 2 above: 23 backend groups, 28 Postman requests/35 assertions, frontend lint/build, syntax and documentation checks passed. No implementation changes were made for publication.
 - Local environment files, dependencies, temporary databases and build output are excluded. No merge or Phase 3 work is requested.
 - Added a narrow `.gitattributes` rule to preserve the supplied GeoJSON bytes/checksum across Windows and other Git checkouts.
+
+## Phase 3 — assignment, lifecycle, notes and history (2026-12-14)
+
+### Contract before implementation
+
+- Reran Phase 1/2 baseline: 23 backend test groups passed before Phase 3 changes. Preserve existing Nador reference, seed, architecture and prior APIs.
+- `PATCH /api/interventions/:id/prise-en-charge`: technician only; body `{ "radius": 10 }`, a required finite JSON number from 0.1 to 50 km. Recheck availability, saved position, no active mission, Nador sector and target proximity. An atomic conditional update matches unassigned `a_prendre_en_charge`, sets technician/status and pushes one dated history entry. Existing partial unique index prevents two active missions per technician. Assignment conflicts/out-of-range/ineligible state return 409; invalid input 400; absent target 404.
+- `PATCH /api/interventions/:id/statut`: assigned technician only; body `{ "status": "en_cours" }` or `terminee`. Conditional updates enforce `affectee -> en_cours -> terminee`; set status/history together and set `closedAt` on completion. Known but invalid transitions return 409, unknown/non-string status 400, missing or foreign intervention 404. Availability is never changed; finishing releases the unique active-mission slot.
+- `POST /api/interventions/:id/notes`: client author or assigned technician only; body `{ "text": "..." }`, trimmed length 1–1000. Atomic update checks participant and non-completed status while appending the server-authored/date-stamped note; returns 201 with the updated intervention. Closed participant records return 409, missing/foreign records 404. Never trust author/date/identity fields from the caller.
+- Reads remain available after completion to participants. Closure and note append use conditions on the same document, so a note cannot commit after closure has won the race.
+- Malformed IDs/extra fields return 400, missing/invalid authentication 401, client access to technician-only routes 403. No Phase 4 work, database cleanup, commit or push is authorized in this phase.
+- Implement and test assignment first, status transitions second, and notes third. Add real HTTP/database concurrency tests and the brief's minimum lifecycle unit checks.
+
+### Completed implementation
+
+- Added `acceptIntervention`, `updateInterventionStatus` and `addInterventionNote` to the existing intervention service, with matching controller handlers and routes. No new architecture, transaction, schema, index or dependency was needed.
+- Assignment checks input/current technician eligibility, then matches target ID, pending/unassigned state, Nador sector and `$geoWithin`/`$centerSphere` proximity inside one `findOneAndUpdate`. It sets technician/status and pushes one history entry together. Existing unique-index errors map to 409.
+- Lifecycle updates match the assigned technician and required previous status. Start/finish each append history in the same update; finish also sets `closedAt` to that history entry's date. Completion automatically leaves the active partial index, making the slot available again. User availability is untouched.
+- Notes reuse the existing author/assignee access filter and require non-completed status in the append's condition. `$push` preserves other concurrent appends. Closed notes/history remain readable by participants; forged author/date/other fields are rejected.
+- Shared `checkTechnicianEligibility` now lives in `technicienService.js`, shared numeric `validateRadius` in `validation.js`, and `getNadorSectorIds` inside the intervention service removes repeated lookup code. Phase 2 search retains its existing public contract and `$geoNear` pipeline.
+- Added 17 Phase 3 real HTTP/database test groups and five focused unit tests. Added a 30-request saved collection plus a `test:postman:phase3` command. The runner's unassigned lifecycle account exists only in its temporary test database.
+- Updated README and both beginner guides with endpoint bodies, permissions, manual demo-mission completion steps, function/file explanations and simple descriptions of atomic writes/concurrency.
+
+### Actual verification in task order
+
+| Check | Observed result |
+| --- | --- |
+| Baseline `npm test` before Phase 3 changes | Exit 0; all 23 existing groups passed |
+| After Task 1: `node --test tests/phase3.test.js` | Exit 0; 7 assignment groups passed before lifecycle implementation |
+| After Task 2: same command | Exit 0; 12 assignment/lifecycle groups passed before notes implementation |
+| After Task 3: same command | Exit 0; all 17 Phase 3 integration groups passed |
+| `node --test tests/phase3.unit.test.js` | Exit 0; 5 unit groups passed |
+| Final backend `npm test` | Exit 0; 45 groups passed, 0 failed/skipped; about 22.1 seconds |
+| `npm run test:postman:phase3` | Exit 0; 30 requests, 38 assertions, 0 failures |
+| Final `npm run test:postman -- phase1 phase2 phase3` | Exit 0; 58 requests, 73 assertions combined, 0 failures (Phase 1: 9/12; Phase 2: 19/23; Phase 3: 30/38) |
+| `postman collection lint postman/collections/phase3` | Exit 0; 30 requests scanned, 0 errors/warnings |
+| Frontend `npm run lint` and `npm run build` | Both passed; no frontend code changes |
+| Backend JavaScript syntax/whitespace; documentation JSON examples, links and fences | Passed |
+| `git diff --check` | Passed |
+| Nador reference SHA-256 | Unchanged: `5196cd82da88b794d7ccc912b41689db29188b2b2970d4bb496974efdb1450d9` |
+
+The 45 groups comprise 39 real HTTP/database groups, one geographical-reference check and five focused unit groups with mocked model calls. All HTTP/database tests and Postman runs target isolated real MongoDB processes and local Express servers; no development database was reset, seeded or used as a test target.
+
+### What was exercised
+
+- Valid nearby assignment with authenticated actor/date; invalid IDs, fields/radii and roles; unavailable, missing-position and busy technicians; rechecking eligibility after discovery; out-of-radius targets; both radius endpoints; Nador scope and inactive existing sector records.
+- Ten rounds of two technicians claiming the same request: exactly one 200, one 409 and one assignment history entry.
+- Ten rounds of one technician claiming two requests: exactly one succeeds; the losing document stays pending/unassigned with creation history only.
+- Direct conflicting database update confirms the actual partial unique index rejects a second active mission with code 11000 and rolls back that update's history/status changes.
+- Correct start/finish progression and closure date; skipped, repeated, reversed and reopened transitions; assignee-only access; finishing while unavailable; unchanged availability and accepting a next mission after completion.
+- Ten duplicate-start/duplicate-closure rounds: each transition appears once in stored history.
+- Client/assignee notes through open states, trimmed 1–1000 length, server author/date, metadata overrides, foreign users and invalid authentication; journal access after closure.
+- Twenty simultaneous participant note appends: all 20 retained. Twenty rounds of notes racing against closure: a pre-closure winner is retained; append attempts after closure always return 409 and leave the document unchanged.
+- Unit checks satisfy the brief's required assignment preparation, unavailable/busy rejection and completion-before-start cases, plus duplicate-index conflict conversion.
+
+### Scope and remaining work
+
+- Nador reference, sector codes/names, seed records and Phase 1/2 behavior are preserved. No migrations, development-data cleanup, commits, pushes or repository setting changes were performed for Phase 3.
+- Existing seeded active missions can now be completed through the normal API to free their technicians; the automatic checks do not delete seed missions in the development database.
+- Statistics, product workflow screens and final acceptance/defense deliverables remain. Phase 4 was not started.
+- Working overall completion estimate: approximately 60% (rough range 55-65%), using the existing weighted rubric in CODE_EXPLAINED.md; a planning estimate, not coverage or a defense grade.
+
+Suggested commit: `feat(interventions): add atomic assignment lifecycle and notes`
+
+References: [MongoDB atomic updates](https://www.mongodb.com/docs/manual/core/write-operations-atomicity/), [MongoDB $centerSphere](https://www.mongodb.com/docs/manual/reference/operator/query/centersphere/).
+
+## Phase 3 publication requested by the user (2026-12-14)
+
+- Explicitly authorized publishing the tested Phase 3 work on a new branch and merging it into `main` on `origin` (`darkaoui90/GeoAssist-`).
+- Feature branch: `feat/phase-3-intervention-lifecycle`, based on `main`.
+- Commit groups: atomic assignment/lifecycle/notes implementation; automated and saved HTTP checks; beginner guides and progress.
+- Verification evidence is recorded above: 45 automated groups, 58 saved HTTP requests/73 assertions, frontend lint/build, syntax and documentation checks passed. Implementation is unchanged during publication.
+- Publication excludes local environment files, dependencies, temporary databases and generated build output. No Phase 4 implementation or branch deletion is authorized or performed.

@@ -1,12 +1,12 @@
 # GeoAssist: understand the code step by step
 
-This is your beginner's guide to the existing foundation, Phase 1 and Phase 2. Read it alongside the files. Each future phase you authorize should add its explanation here and its practical checks to [TESTING_GUIDE.md](TESTING_GUIDE.md).
+This is your beginner's guide to the existing foundation and Phases 1–3. Read it alongside the files. Each future phase you authorize should add its explanation here and its practical checks to [TESTING_GUIDE.md](TESTING_GUIDE.md).
 
 ## 1. What are we building?
 
 A client owns places called sites. When equipment breaks at one of those sites, the client creates an intervention: a record asking for technical help. Later, technicians will find nearby requests, take a mission and finish it.
 
-The working code currently handles accounts, sectors, sites, creating/reading interventions, technician availability/position and nearby discovery. A small Nador boundary preview is present; the client and technician product workflow screens are still to come.
+The working code currently handles accounts, sectors, sites, reporting, technician availability/position, nearby discovery, assignment, start/finish transitions, notes and history. A small Nador boundary preview is present; statistics and the client/technician product workflow screens are still to come.
 
 ## 2. What does MERN mean?
 
@@ -80,7 +80,7 @@ The password has `select: false`. Ordinary Mongoose queries leave it out. Login 
 
 `timestamps: true` makes Mongoose add `createdAt` and `updatedAt`. A new intervention starts without a technician. The schema already contains fields for later work, but having a field does not mean its endpoint is implemented.
 
-The model also has a partial unique index on `technician` for `affectee`/`en_cours` records with an assigned technician. It prevents the same technician from having two active missions in the database. The assignment endpoint still needs its own eligibility checks in a later phase.
+The model also has a partial unique index on `technician` for `affectee`/`en_cours` records with an assigned technician. It prevents the same technician from having two active missions in the database. The Phase 3 assignment endpoint combines this existing index with eligibility checks and a conditional update.
 
 ```mermaid
 flowchart LR
@@ -300,7 +300,7 @@ Malformed JSON and Mongoose validation errors get 400. Duplicate-key conflicts g
 
 They run the real seed twice, log in, send valid and invalid requests, switch accounts, test filters, verify snapshots/history and check concurrent requests. Another test starts a standalone MongoDB to verify the 503 response and absence of partial changes.
 
-Assignment is inserted directly as test data to check technician access. That is a fixture: it prepares a situation for a test. It is not an implemented assignment endpoint.
+The Phase 1 tests insert assignment directly to check technician access. That is a fixture: it prepares a situation for a test. The additional Phase 3 tests now exercise actual assignment through HTTP as well.
 
 `scripts/test-postman.js` performs a separate saved HTTP run against another temporary database/API. The saved requests include assertions for expected results.
 
@@ -318,23 +318,23 @@ Tests show that the cases we exercised passed. They cannot promise that every po
 
 ## 13. How far along is the whole project?
 
-After Phase 2, **about 50% of the complete project** is a reasonable working estimate, with a rough range of 45-55%. It is a planning judgment, not a measured coverage score or an official defense grade. Earlier estimates were 35% after initial Phase 1 and 40% after the Nador seed/map update.
+After Phase 3, **about 60% of the complete project** is a reasonable working estimate, with a rough range of 55-65%. It is a planning judgment, not a measured coverage score or an official defense grade. Earlier estimates were 35% after initial Phase 1, 40% after the Nador seed/map update and 50% after Phase 2.
 
 Here is the rubric used to make that estimate visible:
 
 | Area | Weight out of 100 | Estimated earned points | Evidence |
 | --- | --- | --- | --- |
-| Backend functionality | 50 | 37 | Foundations, reporting, availability, position and nearby aggregation work; assignment/lifecycle, note creation and statistics remain |
+| Backend functionality | 50 | 46 | Foundations, reporting, nearby search, safe assignment, lifecycle and notes work; statistics remain |
 | React product interface | 30 | 3 | Nador boundaries/labels preview works; role spaces, forms and integration remain |
-| Testing and technical documentation | 10 | 8 | Phase 1/2 checks, real Nador distance/projection tests and guides exist; later features still need checks/docs |
+| Testing and technical documentation | 10 | 9 | Phase 1–3 checks, lifecycle unit tests and concurrency checks exist; statistics/UI still need checks/docs |
 | Defense and final deliverables | 10 | 2 | Minimum Nador demo counts verified; final acceptance and external deliverables remain unverified |
-| **Total** | **100** | **50** | **Approximate overall completion** |
+| **Total** | **100** | **60** | **Approximate overall completion** |
 
 External deliverables include Jira, Figma and diagrams. Their completion has not been established here; that does not prove you have not worked on them elsewhere.
 
 The Phase 1 implementation itself is complete against its current scope, with its checks passing. That is different from the whole project being complete.
 
-Still to implement or complete: safe assignment, start/finish transitions, note creation, statistics aggregation, React workflow screens/maps, remaining required lifecycle unit tests and final defense deliverables. The Nador seed supplies the minimum demo record counts. These fixtures do not implement later endpoints.
+Still to implement or complete: statistics aggregation, React workflow screens/maps, their tests and final defense deliverables. The Nador seed supplies the minimum demo record counts, and Phase 3 adds the brief's required lifecycle unit checks. No later phase has started.
 
 ## 14. Explain Phase 1 in your defense
 
@@ -381,7 +381,7 @@ The original polygon coordinate order is passed to the GeoJSON layer unchanged. 
 
 The file explicitly says its boundaries are unverified and contains no city-wide boundary. Therefore the map labels them illustrative; these polygons are not presented as an official legal boundary or used as a new hard API geofence. The existing Point validation still checks valid geographic numbers and ordering. The extra ray-casting test checks that demo anchors lie inside the supplied polygons; it does not verify the polygons against the real world.
 
-The preview itself adds no technician workflow controls. Phase 2 adds position/availability/search APIs below; assignment actions and product screens remain later-phase work. `AGENTS.md` records the Nador-only rule for future development sessions.
+The preview itself adds no technician workflow controls. Phases 2 and 3 add their backend APIs below; product workflow screens remain later-phase work. `AGENTS.md` records the Nador-only rule for future development sessions.
 
 Component reference: [React Leaflet v5 components](https://react-leaflet.js.org/docs/api-components/).
 
@@ -512,13 +512,133 @@ The distance test creates reports at the 13 supplied Nador representative points
 
 The tests inspect every response's keys to detect private-field leaks. They also check inactive-sector behavior, completed missions, empty results and full-detail protection. Postman runs actual requests against a second isolated database/API with an unassigned test technician, leaving the seed's busy missions intact.
 
-Search is a read at a moment in time. Another request can change availability or claim an intervention after the results are returned. The future assignment endpoint must recheck the rules and handle concurrent claims; Phase 2 does not reserve anything or implement Phase 3.
+Search is a read at a moment in time. Another request can change availability or claim an intervention after the results are returned. The Phase 3 assignment endpoint below rechecks the rules and handles concurrent claims; search itself does not reserve anything.
 
 ### Explain Phase 2 during the defense
 
 > I save a technician's availability as a real boolean and their position as a GeoJSON Point with a server date in the same update. Only authenticated technicians can use these routes. Before nearby search, I check availability, position and active missions. MongoDB's $geoNear uses the existing 2dsphere index to return pending Nador reports by distance. I convert kilometers to meters for the query, keep the nearest five, then return only limited discovery information with distances in kilometers.
 
 Practise answering: why must `$geoNear` come first, why multiply/divide by 1000, why is availability different from having no active mission, why is one `$set` enough for point/date, and why must assignment recheck eligibility later?
+
+## Phase 3: assignment, lifecycle, notes and history
+
+### Atomic updates and concurrency in simple English
+
+**Concurrency** means requests overlap. Two technicians might click "accept" before either sees the other's result. A normal JavaScript check followed by a separate save leaves a gap where both can believe the record is available.
+
+An **atomic conditional update** tells MongoDB: "change this document only if these conditions are still true." Checking that condition and changing the document happen as one database operation. The second request must match the new state; it cannot rely on its earlier view. MongoDB explains this behavior in its [single-document atomicity reference](https://www.mongodb.com/docs/manual/core/write-operations-atomicity/).
+
+For example:
+
+```javascript
+// Condition: the report must still be waiting and unassigned.
+{ _id: id, status: "a_prendre_en_charge", technician: null }
+
+// Changes saved together:
+{
+    $set: { status: "affectee", technician: technician._id },
+    $push: { history: { status: "affectee", actor: technician._id, date: new Date() } }
+}
+```
+
+`$set` replaces named fields. `$push` appends one element to an array. Because they are in the same update, a successful assignment cannot save its new status without its history entry. A failed conflicting write saves neither.
+
+### Files changed and their jobs
+
+| File | Phase 3 responsibility |
+| --- | --- |
+| `services/interventionService.js` | Adds acceptance, status transitions and note append; shares the Nador-sector ID lookup with nearby search |
+| `services/technicienService.js` | Adds shared `checkTechnicianEligibility` for both searching and accepting |
+| `utils/validation.js` | Adds shared numeric `validateRadius`; existing ID/text/field validation is reused |
+| `controllers/interventionController.js` | Adds three small handlers: pass request/current user to the service, send success JSON, forward errors |
+| `routes/interventionRoutes.js` | Adds the three routes and technician-only protection for assignment/status changes |
+| `tests/phase3.test.js` | Sends real HTTP requests against a real temporary database, including repeated races |
+| `tests/phase3.unit.test.js` | Tests five business cases with mocked model calls, without starting MongoDB |
+| `scripts/test-postman.js` | Supports a Phase 3 collection and its isolated unassigned technician |
+| `package.json` | Adds `npm run test:postman:phase3` |
+| `postman/collections/phase3/` | Saves 30 requests and their assertions for the full lifecycle demonstration |
+| README, progress and both guides | Record the contract, simple explanations, manual steps and checks actually run |
+
+No model/index change, dependency or new transaction was needed. The seed and geographical file were preserved. The existing site transaction still protects Phase 1 site snapshots; the new actions operate on one intervention at a time.
+
+### Function: checkTechnicianEligibility
+
+The helper requires role `technicien`, availability true, a saved valid Point and no active intervention. `Intervention.exists` checks for the technician's `affectee` or `en_cours` mission. Searching and accepting now call this same helper, so the rules are not copied in two places.
+
+Authentication loads the technician profile again for every request. Acceptance uses that request's saved position/availability, not values returned by an earlier search or an identity supplied in the body. `validateRadius` accepts only a finite number from 0.1 to 50. Nearby GET first converts its validated text query value to a number; acceptance requires a JSON number directly.
+
+The early busy check gives a useful error, but a check alone is not a concurrency lock. The unique index is still needed for the race described below.
+
+### Function: acceptIntervention
+
+The controller passes the intervention ID, `{ radius }` and the authenticated user. The service validates them, checks eligibility, and obtains the 13 Nador sector IDs through `getNadorSectorIds`.
+
+Its update filter requires all of these conditions:
+
+- Correct intervention ID.
+- Status `a_prendre_en_charge`.
+- No technician yet.
+- A sector from the supplied Nador reference.
+- A position inside the selected circle around the technician's saved point.
+
+The circle uses `$geoWithin` with `$centerSphere`, in the update filter itself. Unlike Phase 2's `$geoNear` distance in meters, `$centerSphere` expects an angular radius in radians. Dividing the radius in km by an approximate Earth radius of 6378.1 km supplies it. We keep longitude first. This circle is a distance check, not an administrative-sector polygon or an official city boundary. See [MongoDB's $centerSphere reference](https://www.mongodb.com/docs/manual/reference/operator/query/centersphere/).
+
+When two technicians claim the same report, the first update changes its status and technician. The second update no longer matches the pending/unassigned conditions and receives 409. It adds no history entry.
+
+When one technician claims two different reports, both reports could independently match their pending conditions. The existing partial unique index handles this other race: it refuses a second active record with the same technician ID. MongoDB reports duplicate key code `11000`; the service converts that to HTTP 409. This is why both the conditional update and the index are necessary.
+
+An existing intervention in an inactive Nador sector is still treatable. New acceptance excludes legacy sectors, matching nearby search, while their data remains intact. A failed update returns 404 if the target is missing, otherwise 409 for a state/proximity/scope conflict.
+
+### Function: updateInterventionStatus
+
+The requested target must be a known status string. A tiny map gives the required current status:
+
+```javascript
+{ en_cours: "affectee", terminee: "en_cours" }
+```
+
+This means: to become `en_cours`, it must currently be `affectee`; to become `terminee`, it must currently be `en_cours`. Other known targets are invalid transitions and return 409. Unknown status values or bad types return 400.
+
+The database filter includes the assigned technician and required current status. The update sets the target status and pushes its history entry together. Completion additionally sets `closedAt` using the same Date object as that history entry.
+
+Only one of two duplicate starts or finishes can match the old status. Skips, reversals, repeats and reopening all fail. Missing or foreign intervention IDs return 404 after a participant-scoped existence check.
+
+Finishing changes only the intervention. Its completed record no longer matches the partial index's active statuses, so the technician can accept another mission if available. There is no separate "busy" flag to clear, and no automatic availability change. An assignee may still finish while unavailable; availability is required for a new mission, not for finishing an existing one.
+
+### Function: addInterventionNote
+
+The service accepts only `text`, requires a nonblank string, trims surrounding whitespace and checks the 1000-character maximum. Author and date always come from the server.
+
+It reuses the existing participant filter: client authors match `client: user._id`, and technicians match `technician: user._id`. Then the note update adds `status: { $ne: "terminee" }`, meaning "status is not completed."
+
+These conditions are in the same `findOneAndUpdate` that pushes the note. We do not read "open," wait, then save an entire stale document. That separate pattern could allow a late note or overwrite another note.
+
+If the note wins the database order first, closure keeps it. If closure wins first, the append no longer matches and returns 409. Multiple open-record appends use `$push`, so they keep each other's notes. A participant-scoped existence check distinguishes a closed record from a missing/foreign one without exposing another client's journal.
+
+Notes are observations, not status transitions, so they go into `notes` without adding a status-history entry. The existing detail endpoint continues returning both arrays after closure to the author and assigned technician. The controller returns 201 with the updated intervention for a successful append.
+
+### What the tests prove, and what they do not
+
+We first ran all 23 existing groups. Then assignment passed 7 integration groups, assignment/lifecycle passed 12, and all three tasks passed 17. Five focused unit checks verify valid assignment preparation, unavailable/busy rejection, refusing completion before start, and duplicate-index conflict conversion.
+
+The real HTTP/database tests repeat the two assignment races 10 times each, duplicate starts/closures 10 times, a 20-note concurrent append batch and closure/note races 20 times. They check stored documents, history counts, losing records and late-note rejection, rather than only trusting response codes. A direct conflicting database write independently verifies the actual partial index.
+
+Unit tests deliberately replace model calls with small test doubles; they do not establish MongoDB concurrency behavior. The separate real-database tests establish the observed race behavior. All cleanup is in disposable databases, never your development data.
+
+The full automatic suite covers 45 groups. Saved Phase 3 Postman checks exercise 30 real requests with 38 assertions. Tests establish the cases exercised; they cannot prove every possible deployment or input. There is still no statistics endpoint or product workflow interface in this phase.
+
+### Explain Phase 3 during the defense
+
+> I recheck the technician's eligibility, then accept only a still-pending, unassigned Nador intervention inside the radius. The database condition prevents two technicians taking the same report, and the partial unique index prevents one technician having two active reports. Every status change appends its history in the same update. Only the assignee can start then finish. Notes also check participation and open status inside their append, so closure blocks later notes. Finishing frees the active index slot without changing availability.
+
+Practise answering these questions:
+
+1. Why is a JavaScript busy check insufficient for simultaneous requests?
+2. Which race is stopped by the pending-status condition, and which by the unique index?
+3. Why must status and history be in one write?
+4. Why is a note's open-status check part of the update filter?
+5. How does completion free a technician without a new `busy` field?
+6. Why do unavailable assignees still get to finish an existing mission?
 
 ## Maintaining this guide
 

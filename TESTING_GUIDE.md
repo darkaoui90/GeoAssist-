@@ -1,6 +1,6 @@
 # GeoAssist: test it one small step at a time
 
-This guide covers the existing backend foundation, Phase 1 and Phase 2. You do not need to understand all the code yet. Follow the steps in order, and compare what you see with the expected result.
+This guide covers the existing backend foundation and Phases 1–3. You do not need to understand all the code yet. Follow the steps in order, and compare what you see with the expected result.
 
 We will add a new section here after each future phase you authorize. Keep the older sections: they help us check that new work did not break older work.
 
@@ -38,7 +38,7 @@ npm test
 
 `npm ci` installs the packages listed in the lock file. You normally need it only after cloning or when dependencies change.
 
-Expected: `tests 23`, `pass 23`, `fail 0`, and `skipped 0` at the end. These are 23 groups containing many checks, including the Nador dataset, safe seed reruns and Phase 2 technician/search checks.
+Expected: `tests 45`, `pass 45`, `fail 0`, and `skipped 0` at the end. These are 45 groups containing many checks, including the Nador dataset, earlier regressions, lifecycle unit tests and real concurrent endpoint checks.
 
 The tests start their own real MongoDB on unused ports. You do not need to start your normal backend or seed your normal database first. They use temporary data, then clean it up. Your development database is not their target.
 
@@ -273,7 +273,7 @@ Try `?status=banana`: expected 400. Try `?secteur=hello`: expected 400.
 
 Repeat the unfiltered GET with client 2's token. Expected: 200, but client 1's report is absent.
 
-Repeat with technician 1's token. Expected: only their assigned interventions. The Nador seed supplies example assignments, so this may contain demo missions. Your new unassigned report must not appear. Assignment is not implemented as an endpoint yet; seed assignments are fixtures for demonstration and testing.
+Repeat with technician 1's token. Expected: only their assigned interventions. The Nador seed supplies example assignments, so this may contain demo missions. Your new unassigned report must not appear until that technician accepts it using the Phase 3 endpoint explained below.
 
 ## 8. Phase 1: protect the details
 
@@ -357,7 +357,7 @@ Record the request, account, expected status and actual status when reporting a 
 - [ ] Location and sector freeze after reporting.
 - [ ] Site name and address remain editable.
 
-Passing these checks verifies the tested Phase 1 behavior. It does not mean the whole application is finished. Phase 2 nearby search is explained below; assignment, lifecycle changes, notes, statistics and product screens still come later.
+Passing these checks verifies the tested Phase 1 behavior. It does not mean the whole application is finished. Phase 2 search and Phase 3 lifecycle/notes are explained below; statistics and product screens still come later.
 
 ## Nador update: check the geographical preview
 
@@ -459,7 +459,7 @@ GET {{baseUrl}}/api/interventions/proches?radius=10
 
 The radius is 10 kilometers. If this account still has a seeded active mission, expected: **409**, with an active-mission message. That is the busy-account rule working, not an endpoint failure.
 
-For a successful manual result you need an existing technician with no active mission, a saved position and availability true. If you do not have one yet, use the automatic demonstration in part A to exercise this case. Do not delete real missions to force a successful search. Phase 3 will provide the normal mission lifecycle.
+For a successful manual result you need an existing technician with no active mission, a saved position and availability true. If you do not have one yet, use the automatic demonstration in part A or finish a demo mission using the Phase 3 steps below. Do not delete real missions to force a successful search.
 
 For an eligible technician, expected: 200 and an array of at most five nearest reports. Each item has only:
 
@@ -513,6 +513,196 @@ Phase 2 checklist:
 - [ ] Eligible searches return at most five nearby records with limited fields.
 - [ ] Full intervention details remain protected.
 - [ ] Phase 1 regression checks still pass.
+
+## Phase 3: accept, start, finish and add notes
+
+### A. Run the automatic demonstration
+
+From `backend`, run:
+
+```powershell
+npm run test:postman:phase3
+```
+
+Expected: **30 requests, 38 assertions, 0 failures** and a successful exit. This creates a temporary database, seeds Nador records and adds one unassigned test technician. It demonstrates assignment, notes, invalid requests, starting, finishing, closed-journal access and accepting a next mission.
+
+For the full saved HTTP regression run:
+
+```powershell
+npm run test:postman -- phase1 phase2 phase3
+```
+
+For the real race tests plus unit checks:
+
+```powershell
+npm test
+```
+
+The automatic commands use disposable databases. The manual steps below use your configured development database and change the demo records you choose.
+
+### B. Prepare your manual accounts and site
+
+Log in again as client 1 and technician 1 if their tokens expired. Keep using `client1Token` and `tech1Token` from the earlier guide. Set up `siteId` using the earlier site creation steps if you have not done so.
+
+The earlier site example is in Atalayoun. For this walkthrough, save the technician's Centre-ville position through `PATCH /api/techniciens/me/position`:
+
+```json
+{
+  "location": {
+    "type": "Point",
+    "coordinates": [-2.9273164, 35.1778755]
+  }
+}
+```
+
+Use the technician token. Expected: 200. We will accept using a radius of 10 km. Coordinates still come from the supplied Nador reference.
+
+### C. If technician 1 is already busy, finish their existing demo mission
+
+Send `GET {{baseUrl}}/api/interventions` with `tech1Token`. Find the mission whose status is `affectee` or `en_cours`. There can be at most one active mission. Save that `_id` as a separate variable `existingMissionId`.
+
+If it is `affectee`, send `PATCH {{baseUrl}}/api/interventions/{{existingMissionId}}/statut`:
+
+```json
+{ "status": "en_cours" }
+```
+
+Expected: 200. If it was already `en_cours`, skip this start request. Now finish it using the same address:
+
+```json
+{ "status": "terminee" }
+```
+
+Expected: 200, with `closedAt` filled in. Use the technician who is actually assigned. Do not choose an already completed mission or another technician's ID.
+
+Nothing has been deleted: the completed mission remains in the list and its journal remains readable. If there was no active mission, continue directly to the next step.
+
+### D. Create a fresh report as client 1
+
+Use `client1Token` with `POST {{baseUrl}}/api/interventions`:
+
+```json
+{
+  "title": "Phase 3 pump failure",
+  "description": "A fictitious problem for the Nador demonstration.",
+  "site": "{{siteId}}"
+}
+```
+
+Expected: 201. Save this new report's `_id` as `phase3Id`. We use a new report so earlier tests do not affect its status/history.
+
+The owner may already add a note while the report is waiting. Send `POST {{baseUrl}}/api/interventions/{{phase3Id}}/notes` with client 1's token:
+
+```json
+{ "text": "The pump is leaking near the entrance." }
+```
+
+Expected: 201. The returned note has client 1's ID and a server date. You did not supply either.
+
+### E. Accept as technician 1
+
+Set availability with `PATCH {{baseUrl}}/api/techniciens/me/disponibilite`, using `tech1Token`:
+
+```json
+{ "available": true }
+```
+
+Now send `PATCH {{baseUrl}}/api/interventions/{{phase3Id}}/prise-en-charge`:
+
+```json
+{ "radius": 10 }
+```
+
+Expected: 200. The intervention now has technician 1's ID, status `affectee`, and two history entries: creation then assignment. Its existing client note stays there.
+
+Here `radius` is a JSON number. `{ "radius": "10" }` should give 400. This differs from GET URLs, where `radius=10` arrives as text.
+
+Repeat the same acceptance: expected 409. There must still be only one assignment entry. Try with a client token: expected 403.
+
+If the intervention is farther away than the chosen radius, acceptance gives 409 even when it is still pending. For example, the supplied Atalayoun site is more than 0.1 km from the Centre-ville point. The automatic tests cover this case without depending on which site you chose manually.
+
+### F. Try to finish too early
+
+Using the assigned technician token, send `PATCH {{baseUrl}}/api/interventions/{{phase3Id}}/statut`:
+
+```json
+{ "status": "terminee" }
+```
+
+Expected: **409**, because the mission is only assigned. Its status/history must not change. You must start first.
+
+### G. Add an assigned technician note
+
+Send `POST {{baseUrl}}/api/interventions/{{phase3Id}}/notes`, using technician 1's token:
+
+```json
+{ "text": "I have inspected the pump." }
+```
+
+Expected: 201. This note's author is the assigned technician. Client 2 and unassigned technician 2 must get 404 if they try to add a note to this report.
+
+Try empty text, spaces only, a number, or more than 1000 characters: expected 400. Text of exactly 1 or 1000 characters is allowed. Extra fields such as `author` and `date` give 400. Surrounding whitespace is trimmed before the length check.
+
+### H. Start, then finish
+
+Send the status PATCH with:
+
+```json
+{ "status": "en_cours" }
+```
+
+Expected: 200. Repeat it: expected 409, without another start entry.
+
+You can optionally switch technician availability to false now. It does not interrupt the current mission. Finish using:
+
+```json
+{ "status": "terminee" }
+```
+
+Expected: 200. Check these things:
+
+- The status is `terminee`.
+- `closedAt` equals the final history entry's date.
+- History statuses are `a_prendre_en_charge`, `affectee`, `en_cours`, `terminee`, once each.
+- Transition actors are the assigned technician.
+- Existing notes remain present.
+- Availability has the same value it had before finishing; completion does not switch it for you.
+
+Repeating completion or trying `en_cours` again should give 409. There is no reopening action.
+
+### I. Check the closed journal and the next mission
+
+Use `GET {{baseUrl}}/api/interventions/{{phase3Id}}` as client 1 and as assigned technician 1. Both should receive 200 with the notes and full history. Client 2 or unassigned technician 2 should receive 404.
+
+Try adding another note as either participant after closure: expected 409. The notes must not change.
+
+Create another pending report as client 1. If technician 1 is still unavailable, acceptance should give 409. Switch availability to true and accept the next report with a valid radius. Expected: 200. The completed mission no longer occupies the one-active-mission slot.
+
+### J. How do we test simultaneous requests?
+
+Use `npm test`; clicking quickly by hand is not a reliable race test. The Phase 3 integration suite checks:
+
+| Race | Repeated check |
+| --- | --- |
+| Two technicians claim one report | 10 rounds: one 200, one 409, one assignment entry |
+| One technician claims two reports | 10 rounds: one 200, one 409; loser stays pending without extra history |
+| Duplicate starts and duplicate finishes | 10 rounds: each transition succeeds once |
+| Two participants append notes | 20 simultaneous appends, all retained |
+| Notes race against closure | 20 rounds: a note can win before closure or return 409; new attempts after closure always fail |
+
+The suite also attempts a direct second active assignment to verify MongoDB's partial unique index independently, and checks that its rejected write leaves the losing document unchanged.
+
+Phase 3 checklist:
+
+- [ ] An eligible technician can accept a nearby Nador report.
+- [ ] Busy, unavailable, positionless or out-of-radius acceptance is refused.
+- [ ] Only one assignment wins each conflict, with one history entry.
+- [ ] Only the assignee can start/finish; skipping and reopening fail.
+- [ ] Completion saves its date and frees the active slot without changing availability.
+- [ ] Only participants add valid notes while open.
+- [ ] Closure prevents late notes, including concurrent attempts.
+- [ ] Participants can still read notes/history after completion.
+- [ ] Earlier phases and the five focused unit tests pass.
 
 ## Maintaining this guide
 
